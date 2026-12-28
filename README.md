@@ -1,0 +1,211 @@
+# GTM Systems Scorecard
+
+[![Tests](https://github.com/shenrydev/GTM-Systems-Scorecard/actions/workflows/test.yml/badge.svg)](https://github.com/shenrydev/GTM-Systems-Scorecard/actions/workflows/test.yml)
+
+Grade your go-to-market systems in about five minutes. Answer 30 questions across six areas, and get a score for each area and a ranked list of your own gaps, each with what good looks like and a first step.
+
+It runs entirely in your browser. No signup, no API keys, no tracking.
+
+**[Try the live demo](https://shenrydev.github.io/GTM-Systems-Scorecard/)**
+
+## Screenshot
+
+[![The results for the made-up example company: an overall score of 39%, Ad hoc, the five output buttons, a bar chart and a table of the six area scores, the four levels with their cut-offs, and the top three gaps to fix first](screenshot.png)](https://shenrydev.github.io/GTM-Systems-Scorecard/)
+
+The built-in example, a made-up company, at 1280 pixels wide.
+
+## What it does
+
+- **Six areas, five questions each:** CRM data quality, lead routing and speed to lead, pipeline and forecasting, reporting and attribution, tools and automation, and AI and agent readiness.
+- **Answers you can observe:** every question has four statements to pick from, weakest to strongest. For duplicates they run from "Nobody checks for duplicates." to "Duplicates are blocked at entry and at import, and checked for on a schedule." There is no "poor, fair, good".
+- **Not sure and Does not apply:** "Not sure" scores 0 and is counted on its own, because not knowing is itself a finding. "Does not apply" takes the question out of the math.
+- **A score for each area and overall:** points earned out of points available, as a whole percent, with one of four level names.
+- **A chart and a table:** the six area scores as bars, with marks where each level starts, and the same numbers in a table under it.
+- **Your gaps, in order:** every question answered at one of the two lowest levels, or "Not sure", ranked by a stated rule. The top three come first. Each gap shows the answer you picked, what good looks like, and a first step.
+- **A free tool where one fits:** 11 of the 30 questions point to another free tool in this series that helps with that gap.
+- **What is already strong:** the questions answered at the top level.
+- **Works with partial answers:** results update as you answer, and say how many questions they are based on.
+- **Copy summary as Markdown:** the scores, the top three, the rest of the gaps and the strong points, for a doc, a ticket or a chat.
+- **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like and the first step.
+- **Download a 90 day plan as Markdown:** gaps 1 to 3 in days 1 to 30, gaps 4 to 6 in days 31 to 60, gaps 7 to 9 in days 61 to 90, and the rest listed after day 90.
+- **Print:** a report of the results without the questions. The example prints on two pages.
+- **Copy link to these answers:** a link that opens the page with the same answers ticked.
+- **Load an example and Clear answers:** try it with a made-up company's answers, then start again.
+- **Company name:** an optional field. The name appears in the summary, the plan, the CSV and the printed report, and nowhere else.
+- **Keyboard and screen reader friendly:** each question is a group of radio buttons with its own legend. Tab moves between questions and the arrow keys move between answers.
+
+## Use it
+
+Open the [live demo](https://shenrydev.github.io/GTM-Systems-Scorecard/), or download this repository and open `index.html`. There is nothing to install and nothing to build.
+
+1. For each question, pick the statement that is true today, not the one you are working toward.
+2. Pick "Not sure" if you do not know, and "Does not apply" if the question does not fit your business.
+3. Read the results at the bottom of the page. The bar at the top shows the score so far and has a button that takes you there.
+
+## How it scores
+
+- Each answer is worth 0, 1, 2 or 3 points, in the order the four statements are shown. "Not sure" is worth 0 out of 3. "Does not apply" and a question with no answer are left out.
+- An area score is the points earned in that area divided by the points available in it, as a whole percent.
+- The overall score is all points earned divided by all points available. It is not the average of the six area scores, so an area with a question left out counts a little less.
+- An area with nothing answered shows "No score yet", not 0%.
+
+For the example: 30 questions answered, 1 marked "Does not apply", so 29 questions count and 87 points are available. It earns 34, which is 39%.
+
+## The levels and cut-offs
+
+| Level | Score | What it means |
+|---|---|---|
+| Ad hoc | 0% to 39% | Work depends on who is doing it and what they remember. |
+| Managed | 40% to 64% | Rules exist and are mostly followed, but checks are by hand. |
+| Measured | 65% to 84% | The rules are written, checked on a schedule and reported. |
+| Engineered | 85% to 100% | The system enforces the rules, and exceptions are the only manual work. |
+
+The level is read from the whole percent, so a score shown as 40% is always Managed. The same table is on the page, and the cut-offs live in `score.js`.
+
+## How gaps are ranked
+
+A gap is a question answered at level 0 or level 1, or "Not sure". Gaps are ranked by this rule, in order:
+
+1. Lowest score first. "Not sure" counts as 0.
+2. Then the higher impact weight first.
+3. Then the order of the questions in `questions.js`.
+
+Every question carries an impact weight of 1, 2 or 3 in `questions.js`:
+
+| Weight | Meaning | Questions |
+|---|---|---|
+| 3 | Other systems depend on it. A gap here makes other fixes unreliable. | 11 |
+| 2 | It costs time or money every week. | 16 |
+| 1 | Worth fixing, but little else waits on it. | 3 |
+
+The weights are one person's judgment, not a measurement. They never change a score. They only break ties between gaps with the same score. Change them in `questions.js` if your business ranks things differently.
+
+## The example
+
+"Load an example" fills in answers for Larkspur Freight, a made-up company.
+
+| Area | Score | Level |
+|---|---|---|
+| CRM data quality | 33% | Ad hoc |
+| Lead routing and speed to lead | 40% | Managed |
+| Pipeline and forecasting | 60% | Managed |
+| Reporting and attribution | 33% | Ad hoc |
+| Tools and automation | 47% | Managed |
+| AI and agent readiness | 20% | Ad hoc |
+| **Overall** | **39%** | **Ad hoc** |
+
+It has 19 gaps, 2 "Not sure" answers and 3 strong points. Its top three gaps are finding out that a sync between two systems has broken, a written rule for what an agent may change, and being able to undo a change an agent made.
+
+## How to edit the questions
+
+All of the content is in `questions.js`. You can change the wording without touching any logic. Each question looks like this:
+
+```js
+{
+  id: "crm-duplicates",
+  area: "crm",
+  text: "How are duplicate accounts, contacts and leads handled?",
+  levels: [
+    "Nobody checks for duplicates.",
+    "Duplicates are cleaned up by hand when someone complains.",
+    "Duplicates are checked for on a schedule.",
+    "Duplicates are blocked at entry and at import, and checked for on a schedule.",
+  ],
+  good: "A new record is matched against what is already there before it is saved, ...",
+  step: "Export your accounts and contacts, run a duplicate check on the file, and count the pairs. ...",
+  weight: 3,
+  tool: "crm-dedupe-auditor",
+},
+```
+
+- `levels` has exactly four statements, weakest first. Each one is something a person could observe.
+- `good` says what good looks like. `step` is one first step that fits in a week or two.
+- `weight` is 1, 2 or 3, as in the table above.
+- `tool` is optional. It is the id of one of the nine tools listed in `TOOLS` at the top of the file.
+- The test suite expects six areas of five questions. If you fork the tool and want a different shape, change `test/questions.test.js` with it.
+- A shared link holds one character for each question, in order. Adding, removing or reordering questions makes links copied before the change stop opening.
+
+Run `node --test` after an edit. The tests check the shape of every question and that no text breaks a house rule, such as a long dash or a statistic.
+
+## Privacy
+
+Nothing you pick or type is sent anywhere, and the browser enforces that.
+
+- There is no server, no login, no cookies, no storage and no analytics.
+- The address bar does not change while you answer. A link with your answers is only built when you press "Copy link to these answers".
+- The answers in a link sit after the `#`, the part of an address a browser never sends to a server. When someone opens the link, the page reads the answers and removes them from the address.
+- The company name is never stored and is never part of a link.
+
+Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
+
+## Limits
+
+- It is self-reported. The score is only as accurate as the answers, and two people at the same company may answer differently. That difference is worth a conversation.
+- It is not a benchmark. There is no data about other companies in it, and a score says nothing about how you compare with anyone.
+- 30 questions cannot cover everything. Quoting, territory design, compensation, enablement, customer success and product data are not in it.
+- The questions assume a company with a CRM and inbound leads. Use "Does not apply" where a question does not fit.
+- The cut-offs and the impact weights are judgment calls. They are stated on the page and in this file so you can disagree with them.
+- The first steps are starting points. They do not replace knowing your own systems.
+- The 90 day plan puts three gaps in each 30 days by rank alone. It does not know how big each fix is or who is free to do it.
+- A shared link carries the answers and nothing else: no company name and no notes. Anyone who has the link can read the answers.
+- The printed report shows the top three gaps in full. From the fourth gap on it prints the question and the first step only.
+- Nothing is saved. Close or reload the page and the answers are gone, unless you copied a link or downloaded a file.
+
+## Security
+
+Nothing you pick or type is sent anywhere, and the browser enforces that. Shared links carry the answers in the link itself. Details and how to verify it are in [SECURITY.md](SECURITY.md).
+
+## Run the tests
+
+Needs Node 20 or newer. No install step.
+
+```bash
+node --test
+```
+
+There are 277 tests. They run on Linux and Windows on every push.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `index.html` | The page |
+| `questions.js` | The six areas, the 30 questions, the tools and the example. Content only |
+| `score.js` | The scoring rules, the levels, the gap ranking and the 90 day split. No DOM |
+| `share.js` | Packs the answers into a link and reads them back, refusing anything malformed |
+| `report.js` | Builds the Markdown summary, the 90 day plan and the CSV rows, and escapes every typed value |
+| `csv.js` | Writes CSV text and makes formula cells safe |
+| `chart.js` | Draws the area scores as plain SVG bars |
+| `app.js` | Builds the questions on the page and connects them to the scoring |
+| `guard.js` | Keeps the page hidden if another site tries to embed it |
+| `style.css` | Styles, light and dark, and the print layout |
+| `test/questions.test.js` | Tests for the shape of the content |
+| `test/score.test.js` | Tests for the scoring, the levels and the ranking |
+| `test/share.test.js` | Tests for the link, with hostile input |
+| `test/report.test.js` | Tests for the Markdown summary and the plan |
+| `test/csv.test.js` | Tests for the CSV writer and the download's rows |
+| `test/security.test.js` | Tests that the security promises still hold, including a run of the page's scripts against hostile links and a hostile company name |
+
+## More free GTM tools
+
+This is one of ten open source tools in the same series. Each one is free, has no signup, and keeps your data on your machine.
+
+| Tool | What it does | Code |
+|---|---|---|
+| [Speed-to-Lead Calculator](https://seankhenry.com/tools/speed-to-lead-calculator) | How fast your team answers new leads, and what the delay costs. Runs in the browser. | [Source](https://github.com/shenrydev/speed-to-lead-calculator) |
+| [CRM Dedupe Auditor](https://seankhenry.com/tools/crm-dedupe-auditor) | Finds likely duplicate records in a CRM export and says why each pair matched. Runs in the browser. | [Source](https://github.com/shenrydev/crm-dedupe-auditor) |
+| [Rev Share and Payout Calculator](https://seankhenry.com/tools/rev-share-payout-calculator) | Partner payouts, tiers, holds and statements from one file. Runs in the browser. | [Source](https://github.com/shenrydev/rev-share-payout-calculator) |
+| [Dedupe CLI](https://seankhenry.com/tools/dedupe-cli) | Finds duplicate records in a CRM export from the command line, and writes a cleaned copy. | [Source](https://github.com/shenrydev/Dedupe-CLI) |
+| [GTM Agent Skills](https://seankhenry.com/tools/gtm-agent-skills) | Twelve skills that teach a coding agent common RevOps jobs. | [Source](https://github.com/shenrydev/gtm-agent-skills) |
+| [GTM MCP Server](https://seankhenry.com/tools/gtm-mcp-server) | A read-only local MCP server with thirteen tools for CRM exports. | [Source](https://github.com/shenrydev/GTMMCPserver) |
+| [RevOps Plugin for Claude Code](https://seankhenry.com/tools/revops-plugin) | The skills, an analyst agent and the server in one install. | [Source](https://github.com/shenrydev/RevOpspluginforClaudeCode) |
+| [Awesome GTM Engineering](https://seankhenry.com/tools/awesome-gtm-engineering) | A curated list of open source GTM tools, with the license on every entry. | [Source](https://github.com/shenrydev/awesome-gtm-engineering) |
+| [Agent Guardrail Starter](https://seankhenry.com/tools/agent-guardrail-starter) | A plan, limits, approval, a receipt and an undo between an automated agent and changes to your CRM records. | [Source](https://github.com/shenrydev/agent-guardrail-starter) |
+
+## Contributing
+
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md). New questions and better wording are welcome.
+
+## License
+
+[MIT](LICENSE). Built by [Sean Henry](https://seankhenry.com).
