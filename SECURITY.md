@@ -1,0 +1,62 @@
+# Security
+
+## What this tool does with your data
+
+Nothing leaves your browser.
+
+- There is no server, no database, no login, no cookies, and no analytics.
+- The page has no third-party scripts, fonts, or images.
+- A content security policy in `index.html` sets `default-src 'none'`. The browser itself refuses any network request the page tries to make, including to this project's author.
+- Your answers and the company name live only in the open page. Nothing is saved, on a server or in your browser. Reload the page and they are gone.
+- The address bar does not change while you answer, so your answers do not end up in browser history.
+- The example is built into the page. Loading it makes no request.
+- A download is built by the page and handed to your browser to save on your device. It happens only when you press a download button, and it makes no request.
+- "Copy summary as Markdown" puts text on your clipboard when you press it, or shows it in a read-only box when the clipboard is not available. The page never reads your clipboard.
+- "Copy link to these answers" builds a link with your answers after the `#`, one character for each question. Browsers do not send that part of an address to any server. When someone opens the link, the page reads the answers and then removes them from the address. The company name is never in the link. Anyone you send the link to can see the answers in it, and the link you opened stays in your own history.
+- A gap can link to another free tool by the same author. Those are ordinary links that go nowhere unless you click one. The page sends no referrer when you do.
+
+## How to check this yourself
+
+1. Open the page, then open your browser's developer tools and select the Network tab.
+2. Answer questions, load the example, copy a summary and download a file. No requests appear.
+3. Read the source. It is nine small files: `index.html`, `guard.js`, `questions.js`, `score.js`, `share.js`, `csv.js`, `report.js`, `chart.js`, `app.js`.
+
+You can also download the repo, turn off your internet connection, and open `index.html`. It works the same.
+
+## What it defends against
+
+| Attack | Defense |
+|---|---|
+| Your answers being sent somewhere | The content security policy blocks every outbound request. There is no code that makes one. |
+| A hostile shared link: script, markup or odd values after the `#` | The part after the `#` is read by one function. It must be `a=` followed by exactly 30 characters, each one of `0 1 2 3 n x -`, and no longer than 200 characters in all. Anything else is ignored whole, and the page opens with no answers. Each character is turned into one of seven fixed values, so no text from the link is ever written to the page. The values are checked against the six allowed answers a second time before a button is ticked. |
+| Script injection into the page | The page never builds HTML from text. Trusted Types is enforced, so browsers that support it refuse to let any script do so. Every question, answer and result is placed as plain text. |
+| Running text as code | The policy blocks `eval` and similar. Inline scripts and inline styles are blocked too. |
+| Another site embedding the tool to trick you (clickjacking) | The page stays hidden unless it is the top-level page. |
+| A company name that holds script or markup | The name is only ever the value of its own field and the plain text of one line in the printed report. It is never placed in an attribute, a link or a file name. It is cut at 80 characters. |
+| A company name that a spreadsheet would run as a formula when you open the CSV | The download is written by one function. A text cell that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a leading apostrophe, so it is shown as text. Line breaks and tabs in the name become spaces first. Points and scores are written as plain numbers. |
+| A company name that holds Markdown, markup or a link, copied in the summary or the plan | The name goes through one escape function. `\` is escaped first, then `&`, `<`, and `>` become entities, then `` \| ` * _ [ ] ~ # `` get a backslash. Line breaks become spaces, so the name cannot start a heading or a table row. A backslash is put into `http:`, `https:`, `ftp:`, `mailto:`, and `www.` so a bare address is not turned into a link. |
+| A link on the page that leads somewhere unexpected | A gap can only link to one of nine fixed addresses in `questions.js`, all under `https://seankhenry.com/tools/`. A test checks the list. Each link is marked `noopener`, and the page sends no referrer. |
+| A download with a misleading name | The two downloads always have the same two fixed file names. No typed text is used in a file name. |
+| A value chosen to break the page's own code, such as `__proto__` | Answers are kept in a plain list by position, never under a name taken from input. A tool is looked up only by a name that the data file itself holds. |
+| A compromised dependency | There are none. |
+| Tracking or data left behind | No cookies, no local storage, no analytics, and nothing written to the address while you answer. |
+
+Tests in `test/security.test.js` check these on every change, so a later edit cannot quietly remove one. They also run the page's scripts against hostile links and a hostile company name, and check where every piece of that text ends up.
+
+## Limits you should know
+
+- This is a static page hosted on GitHub Pages. Whoever controls this repository controls what the demo serves. If that matters to you, download the files, read them, and run your own copy.
+- The frame protection relies on script, because GitHub Pages cannot send the response header that does this job natively. It fails closed: if scripts are disabled, the page stays hidden.
+- Browser extensions you have installed can read any page you visit. No web page can prevent that.
+- A downloaded file is an ordinary file on your device. It holds your answers and the company name if you typed one. Whoever you send it to can read them.
+- A shared link contains the answers in it. Anyone who has the link can read them, and it is stored in the history of any browser that opens it.
+- Text on your clipboard can be read by whatever you paste it into.
+
+## Supply chain
+
+- Zero runtime dependencies and zero build step. What is in the repo is what runs.
+- The test workflow pins its one GitHub Action to a commit and has read-only permissions.
+
+## Reporting a problem
+
+Open a private report from the repository's Security tab, under "Report a vulnerability". Please do not open a public issue for security problems.
