@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Nothing on this page may contact any server. The browser enforces this. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>GTM Systems Scorecard</title>
+    <meta
+      name="description"
+      content="Grade your go-to-market systems in about five minutes and get a ranked list of your own gaps. Runs entirely in your browser. No signup, no tracking."
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="guard.js"></script>
+  </head>
+  <body>
+    <p class="framed-note">
+      This tool only runs on its own page.
+      <a href="https://shenrydev.github.io/GTM-Systems-Scorecard/" target="_top" rel="noopener">Open the GTM Systems Scorecard</a>.
+    </p>
+    <noscript><p class="noscript-note">This scorecard needs JavaScript. All of it runs in your browser.</p></noscript>
+    <main>
+      <header>
+        <p class="eyebrow">Open source GTM tool</p>
+        <h1>GTM Systems Scorecard</h1>
+        <p class="lede">
+          Grade your go-to-market systems in about five minutes. Answer 30 questions across six
+          areas and get a ranked list of your own gaps, each with a first step.
+        </p>
+        <p class="privacy">
+          <span class="dot" aria-hidden="true"></span>
+          Runs entirely in your browser. Nothing you pick or type leaves this page.
+        </p>
+      </header>
+
+      <section id="start" class="panel no-print" aria-labelledby="start-title">
+        <h2 id="start-title">How it works</h2>
+        <p class="body">
+          For each question, pick the statement that is true for your company today, not the one
+          you are working toward. Pick "Not sure" if you do not know, and "Does not apply" if the
+          question does not fit your business. Results update as you go, so you can stop at any
+          point.
+        </p>
+        <div class="field">
+          <label for="company">Company name (optional)</label>
+          <input id="company" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="company-help" />
+          <p class="help" id="company-help">
+            Shown only in the summary, the downloads and the printed report. It is never stored and
+            is not part of a shared link.
+          </p>
+        </div>
+        <div class="actions">
+          <button type="button" id="load-example" class="button">Load an example</button>
+          <button type="button" id="clear" class="button">Clear answers</button>
+          <span id="start-status" class="help" role="status"></span>
+        </div>
+      </section>
+
+      <div id="progress-bar" class="progress-bar no-print">
+        <label for="progress" class="sr-only">Questions answered</label>
+        <progress id="progress" value="0" max="30"></progress>
+        <p id="progress-text" role="status"></p>
+        <button type="button" id="go-results" class="button button-small">Go to results</button>
+      </div>
+
+      <form id="questions" class="no-print" novalidate aria-label="The 30 questions"></form>
+
+      <section id="results" class="results" aria-labelledby="results-title" tabindex="-1">
+        <h2 id="results-title">Your results</h2>
+        <p class="print-only" id="print-company"></p>
+        <p id="results-empty" class="body">Answer a question to see your score. There is nothing to show yet.</p>
+
+        <div id="results-body" hidden>
+          <p class="headline-label">Overall score</p>
+          <p class="headline" id="overall-score"></p>
+          <p class="body" id="overall-note"></p>
+          <p class="help" id="disclaimer">
+            This is a self-assessment built from your own answers. It is not a benchmark against
+            other companies, and it is only as accurate as the answers.
+          </p>
+
+          <div class="actions no-print">
+            <button type="button" id="copy-summary" class="button">Copy summary as Markdown</button>
+            <button type="button" id="save-csv" class="button">Download results as CSV</button>
+            <button type="button" id="save-plan" class="button">Download 90 day plan as Markdown</button>
+            <button type="button" id="copy-link" class="button">Copy link to these answers</button>
+            <button type="button" id="print" class="button">Print report</button>
+            <span id="copy-status" class="help" role="status"></span>
+          </div>
+          <div id="copy-box" class="copy-box no-print" hidden>
+            <label for="copy-text" id="copy-box-label">Copy this text by hand</label>
+            <textarea id="copy-text" rows="8" readonly></textarea>
+          </div>
+
+          <h3 id="areas-title">Scores by area</h3>
+          <div id="chart" class="bar-chart" role="img"></div>
+          <div class="table-wrap">
+            <table id="area-table" aria-labelledby="areas-title">
+              <thead>
+                <tr>
+                  <th scope="col">Area</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Level</th>
+                  <th scope="col">Answered</th>
+                </tr>
+              </thead>
+              <tbody id="area-rows"></tbody>
+            </table>
+          </div>
+
+          <h3 id="levels-title">The four levels</h3>
+          <p class="help">
+            A score is the points earned out of the points available, as a whole percent. Each
+            answer is worth 0 to 3 points. The marks on the bars above are where each level starts.
+          </p>
+          <ul id="levels" class="levels" aria-labelledby="levels-title"></ul>
+
+          <h3 id="gaps-title">Your gaps, in order</h3>
+          <p class="help" id="gaps-rule"></p>
+          <p class="body" id="gaps-empty" hidden>
+            No gaps yet. A gap is a question answered at one of the two lowest levels, or "Not sure".
+          </p>
+          <div id="gaps-body">
+            <h4 id="top-title">Top three to fix first</h4>
+            <ol id="top-three" class="gaps" aria-labelledby="top-title"></ol>
+            <h4 id="rest-title">The rest, in order</h4>
+            <ol id="rest" class="gaps gaps-rest" aria-labelledby="rest-title"></ol>
+          </div>
+
+          <h3 id="unsure-title">Not sure</h3>
+          <p class="body" id="unsure-note"></p>
+
+          <h3 id="strong-title">What is already strong</h3>
+          <p class="body" id="strong-empty" hidden>No question is at the top level yet.</p>
+          <ul id="strong" class="strong" aria-labelledby="strong-title"></ul>
+        </div>
+      </section>
+
+      <footer>
+        <p>
+          Want help closing these gaps in your own systems?
+          <a href="https://seankhenry.com/?intent=project#contact" rel="noopener">Talk to Sean Henry</a>.
+        </p>
+        <p>
+          <a href="https://github.com/shenrydev/GTM-Systems-Scorecard" rel="noopener">Source on GitHub</a>
+          · MIT license · No cookies, no analytics
+        </p>
+      </footer>
+    </main>
+
+    <script src="questions.js"></script>
+    <script src="score.js"></script>
+    <script src="share.js"></script>
+    <script src="csv.js"></script>
+    <script src="report.js"></script>
+    <script src="chart.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
