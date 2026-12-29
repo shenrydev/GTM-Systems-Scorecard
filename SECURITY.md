@@ -13,6 +13,7 @@ Nothing leaves your browser.
 - A download is built by the page and handed to your browser to save on your device. It happens only when you press a download button, and it makes no request.
 - "Copy summary as Markdown" puts text on your clipboard when you press it, or shows it in a read-only box when the clipboard is not available. The page never reads your clipboard.
 - "Copy link to these answers" builds a link with your answers after the `#`, one character for each question. Browsers do not send that part of an address to any server. When someone opens the link, the page reads the answers and then removes them from the address. The company name is never in the link. Anyone you send the link to can see the answers in it, and the link you opened stays in your own history.
+- "Compare with last time" reads a link you paste into its field. The text is checked on the page and is never opened as an address, never stored and never sent. Once it is read the field is emptied, and the page keeps only the answers the link held, each one of seven fixed values, until you close or reload it. The page never reads your clipboard to get the link: you paste it yourself.
 - A gap can link to another free tool by the same author. Those are ordinary links that go nowhere unless you click one. The page sends no referrer when you do.
 
 ## How to check this yourself
@@ -29,6 +30,7 @@ You can also download the repo, turn off your internet connection, and open `ind
 |---|---|
 | Your answers being sent somewhere | The content security policy blocks every outbound request. There is no code that makes one. |
 | A hostile shared link: script, markup or odd values after the `#` | The part after the `#` is read by one function. It must be `a=` followed by exactly 30 characters, each one of `0 1 2 3 n x -`, and no longer than 200 characters in all. Anything else is ignored whole, and the page opens with no answers. Each character is turned into one of seven fixed values, so no text from the link is ever written to the page. The values are checked against the six allowed answers a second time before a button is ticked. |
+| A hostile value pasted into the "Link from an earlier run" field: script, markup, a `javascript:` or `data:` address, a link to another site, or a very long text | The pasted text goes to one function and nowhere else. Text longer than 2048 characters is refused unread. What comes before the first `#` must be empty or a plain `http://`, `https://` or `file://` address made of ordinary address characters, and is then thrown away. What comes after goes through the same reader as a shared link: `a=` and exactly 30 characters, each one of `0 1 2 3 n x -`. Anything else is ignored whole with a plain message, and nothing on the page changes. No part of the pasted text is written to the page, put in a link, used as an address, or added to a download. The page never follows the link. |
 | Script injection into the page | The page never builds HTML from text. Trusted Types is enforced, so browsers that support it refuse to let any script do so. Every question, answer and result is placed as plain text. |
 | Running text as code | The policy blocks `eval` and similar. Inline scripts and inline styles are blocked too. |
 | Another site embedding the tool to trick you (clickjacking) | The page stays hidden unless it is the top-level page. |
@@ -41,7 +43,7 @@ You can also download the repo, turn off your internet connection, and open `ind
 | A compromised dependency | There are none. |
 | Tracking or data left behind | No cookies, no local storage, no analytics, and nothing written to the address while you answer. |
 
-Tests in `test/security.test.js` check these on every change, so a later edit cannot quietly remove one. They also run the page's scripts against hostile links and a hostile company name, and check where every piece of that text ends up.
+Tests in `test/security.test.js` check these on every change, so a later edit cannot quietly remove one. They also run the page's scripts against hostile links, hostile pasted text and a hostile company name, and check where every piece of that text ends up.
 
 ## Limits you should know
 
@@ -50,6 +52,7 @@ Tests in `test/security.test.js` check these on every change, so a later edit ca
 - Browser extensions you have installed can read any page you visit. No web page can prevent that.
 - A downloaded file is an ordinary file on your device. It holds your answers and the company name if you typed one. Whoever you send it to can read them.
 - A shared link contains the answers in it. Anyone who has the link can read them, and it is stored in the history of any browser that opens it.
+- A comparison trusts the link you paste. Anyone can write a link with any answers in it, so an earlier run is only as true as where you kept the link.
 - Text on your clipboard can be read by whatever you paste it into.
 
 ## Supply chain

@@ -10,9 +10,9 @@ It runs entirely in your browser. No signup, no API keys, no tracking.
 
 ## Screenshot
 
-[![The results for the made-up example company: an overall score of 39%, Ad hoc, the five output buttons, a bar chart and a table of the six area scores, the four levels with their cut-offs, and the top three gaps to fix first](screenshot.png)](https://shenrydev.github.io/GTM-Systems-Scorecard/)
+[![The results for the made-up example company: an overall score of 39%, Ad hoc, the five output buttons, the field for a link from an earlier run, and the Since last time section with the overall score up 10 percentage points from 29%, a table of the six area scores then and now, and the first of nine questions that moved up](screenshot.png)](https://shenrydev.github.io/GTM-Systems-Scorecard/)
 
-The built-in example, a made-up company, at 1280 pixels wide.
+The built-in example, a made-up company, compared with the earlier run from [Retake and compare](#retake-and-compare), at 1280 pixels wide.
 
 ## What it does
 
@@ -25,11 +25,12 @@ The built-in example, a made-up company, at 1280 pixels wide.
 - **A free tool where one fits:** 11 of the 30 questions point to another free tool in this series that helps with that gap.
 - **What is already strong:** the questions answered at the top level.
 - **Works with partial answers:** results update as you answer, and say how many questions they are based on.
+- **Retake and compare:** paste the link from an earlier run and see the earlier overall and area scores beside today's, the change in each, which questions moved up, which moved down, which gaps were closed and which are new.
 - **Copy summary as Markdown:** the scores, the top three, the rest of the gaps and the strong points, for a doc, a ticket or a chat.
-- **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like and the first step.
+- **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like and the first step. With an earlier run pasted in, each row also has the earlier answer and whether it moved.
 - **Download a 90 day plan as Markdown:** gaps 1 to 3 in days 1 to 30, gaps 4 to 6 in days 31 to 60, gaps 7 to 9 in days 61 to 90, and the rest listed after day 90.
-- **Print:** a report of the results without the questions. The example prints on two pages.
-- **Copy link to these answers:** a link that opens the page with the same answers ticked.
+- **Print:** a report of the results without the questions. The example prints on two pages, or four with the earlier run beside it.
+- **Copy link to these answers:** a link that opens the page with the same answers ticked. Save it, and it is also what you paste in next time to compare.
 - **Load an example and Clear answers:** try it with a made-up company's answers, then start again.
 - **Company name:** an optional field. The name appears in the summary, the plan, the CSV and the printed report, and nowhere else.
 - **Keyboard and screen reader friendly:** each question is a group of radio buttons with its own legend. Tab moves between questions and the arrow keys move between answers.
@@ -41,6 +42,37 @@ Open the [live demo](https://shenrydev.github.io/GTM-Systems-Scorecard/), or dow
 1. For each question, pick the statement that is true today, not the one you are working toward.
 2. Pick "Not sure" if you do not know, and "Does not apply" if the question does not fit your business.
 3. Read the results at the bottom of the page. The bar at the top shows the score so far and has a button that takes you there.
+4. Press "Copy link to these answers" and save the link. Nothing is kept on the page, so the link is how you compare next time.
+
+## Retake and compare
+
+Answer the questions again a quarter later, then paste the link you saved into "Link from an earlier run" under the results and press Compare. The whole link works, and so does just the part from `a=` on.
+
+- The pasted text is read on the page by the same strict reader a shared link goes through. It is never opened as an address, never stored and never sent. Once read, the field is emptied.
+- Text that is not a link from this scorecard is ignored, with a message that says so. Nothing on the page changes.
+- A "Since last time" section shows the overall score then and now, a table of the six areas with the change in each, and four lists: moved up, moved down, gaps closed and new gaps.
+- A question moved when both answers count and the points differ. "Not sure" counts as 0. A gap closed when it was a gap then and is at one of the two highest levels now. A question that was blank or marked "Does not apply" either time is not compared.
+- A change is the difference between two whole percents, in percentage points.
+- The same section is added to the Markdown summary and the printed report, and the CSV gains five columns on the right: the earlier area score, the earlier answer, its points, the change and the gap.
+- "Remove comparison" takes it all away again. The 90 day plan is not changed by a comparison.
+
+To try it, load the example, then paste this earlier run for the same made-up company:
+
+```
+a=0110n110021123211n0x201130n00-
+```
+
+| Area | Last time | Now | Change |
+|---|---|---|---|
+| CRM data quality | 13% | 33% | Up 20 |
+| Lead routing and speed to lead | 27% | 40% | Up 13 |
+| Pipeline and forecasting | 60% | 60% | No change |
+| Reporting and attribution | 17% | 33% | Up 16 |
+| Tools and automation | 47% | 47% | No change |
+| AI and agent readiness | 0% | 20% | Up 20 |
+| **Overall** | **29%** | **39%** | **Up 10** |
+
+9 questions moved up, 2 moved down, 4 gaps were closed and 1 is new. 2 questions were not compared: one was blank last time, and one is marked "Does not apply".
 
 ## How it scores
 
@@ -135,6 +167,7 @@ Nothing you pick or type is sent anywhere, and the browser enforces that.
 - The address bar does not change while you answer. A link with your answers is only built when you press "Copy link to these answers".
 - The answers in a link sit after the `#`, the part of an address a browser never sends to a server. When someone opens the link, the page reads the answers and removes them from the address.
 - The company name is never stored and is never part of a link.
+- A link pasted in to compare is read on the page and then cleared from its field. It is never opened, and the answers it held are gone when you close or reload the page.
 
 Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 
@@ -149,6 +182,9 @@ Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 - The 90 day plan puts three gaps in each 30 days by rank alone. It does not know how big each fix is or who is free to do it.
 - A shared link carries the answers and nothing else: no company name and no notes. Anyone who has the link can read the answers.
 - The printed report shows the top three gaps in full. From the fourth gap on it prints the question and the first step only.
+- A comparison is between two sets of self-reported answers. If a different person answered last time, some of the change is the person, not the systems.
+- An earlier link only compares if it has the same 30 questions in the same order. A fork that added, removed or reordered questions cannot read links from before the change.
+- The page compares two runs, not a history. To keep a trend, save each run's link or CSV with its date.
 - Nothing is saved. Close or reload the page and the answers are gone, unless you copied a link or downloaded a file.
 
 ## Security
@@ -163,7 +199,7 @@ Needs Node 20 or newer. No install step.
 node --test
 ```
 
-There are 277 tests. They run on Linux and Windows on every push.
+There are 386 tests. They run on Linux and Windows on every push.
 
 ## Files
 
@@ -171,9 +207,9 @@ There are 277 tests. They run on Linux and Windows on every push.
 |---|---|
 | `index.html` | The page |
 | `questions.js` | The six areas, the 30 questions, the tools and the example. Content only |
-| `score.js` | The scoring rules, the levels, the gap ranking and the 90 day split. No DOM |
-| `share.js` | Packs the answers into a link and reads them back, refusing anything malformed |
-| `report.js` | Builds the Markdown summary, the 90 day plan and the CSV rows, and escapes every typed value |
+| `score.js` | The scoring rules, the levels, the gap ranking, the 90 day split and the comparison of two runs. No DOM |
+| `share.js` | Packs the answers into a link and reads them back, from the address or from pasted text, refusing anything malformed |
+| `report.js` | Builds the Markdown summary, the Since last time section, the 90 day plan and the CSV rows, and escapes every typed value |
 | `csv.js` | Writes CSV text and makes formula cells safe |
 | `chart.js` | Draws the area scores as plain SVG bars |
 | `app.js` | Builds the questions on the page and connects them to the scoring |
@@ -182,13 +218,14 @@ There are 277 tests. They run on Linux and Windows on every push.
 | `test/questions.test.js` | Tests for the shape of the content |
 | `test/score.test.js` | Tests for the scoring, the levels and the ranking |
 | `test/share.test.js` | Tests for the link, with hostile input |
+| `test/compare.test.js` | Tests for the pasted link reader with hostile input, the comparison, and the Since last time text and CSV columns |
 | `test/report.test.js` | Tests for the Markdown summary and the plan |
 | `test/csv.test.js` | Tests for the CSV writer and the download's rows |
-| `test/security.test.js` | Tests that the security promises still hold, including a run of the page's scripts against hostile links and a hostile company name |
+| `test/security.test.js` | Tests that the security promises still hold, including a run of the page's scripts against hostile links, hostile pasted text and a hostile company name |
 
 ## More free GTM tools
 
-This is one of ten open source tools in the same series. Each one is free, has no signup, and keeps your data on your machine.
+This is one of a series of open source tools. Each one is free, has no signup, and keeps your data on your machine.
 
 | Tool | What it does | Code |
 |---|---|---|
@@ -201,6 +238,9 @@ This is one of ten open source tools in the same series. Each one is free, has n
 | [RevOps Plugin for Claude Code](https://seankhenry.com/tools/revops-plugin) | The skills, an analyst agent and the server in one install. | [Source](https://github.com/shenrydev/RevOpspluginforClaudeCode) |
 | [Awesome GTM Engineering](https://seankhenry.com/tools/awesome-gtm-engineering) | A curated list of open source GTM tools, with the license on every entry. | [Source](https://github.com/shenrydev/awesome-gtm-engineering) |
 | [Agent Guardrail Starter](https://seankhenry.com/tools/agent-guardrail-starter) | A plan, limits, approval, a receipt and an undo between an automated agent and changes to your CRM records. | [Source](https://github.com/shenrydev/agent-guardrail-starter) |
+| [ICP Account Scorer](https://seankhenry.com/tools/icp-account-scorer) | Scores every account in a CSV from 0 to 100 against your ideal customer profile, with a tier and the reasons. Runs in the browser. | [Source](https://github.com/shenrydev/ICP-account-scorer) |
+| [Reverse Funnel Calculator](https://seankhenry.com/tools/reverse-funnel-calculator) | Works backwards from a revenue target to the deals, meetings and leads it takes, and the dates each must exist by. Runs in the browser. | [Source](https://github.com/shenrydev/reverse-funnel-calculator) |
+| [Pipeline Coverage Calculator](https://seankhenry.com/tools/pipeline-coverage-calculator) | Whether you have enough pipeline to hit the number, and how much more you need if not. Runs in the browser. | [Source](https://github.com/shenrydev/pipeline-coverage-calculator) |
 
 ## Contributing
 
