@@ -96,6 +96,51 @@
             <textarea id="copy-text" rows="8" readonly></textarea>
           </div>
 
+          <div class="no-print">
+            <h3 id="compare-title">Compare with last time</h3>
+            <p class="body">
+              Took this before? Paste the link you saved then, and the page sets the two runs side
+              by side: what moved up, what moved down and which gaps were closed.
+            </p>
+            <div class="field">
+              <label for="earlier">Link from an earlier run</label>
+              <input id="earlier" type="text" maxlength="2048" autocomplete="off" spellcheck="false" aria-describedby="earlier-help" />
+              <p class="help" id="earlier-help">
+                The link is read on this page. It is never opened, stored or sent. The part from
+                "a=" on is enough.
+              </p>
+            </div>
+            <div class="actions">
+              <button type="button" id="compare" class="button">Compare</button>
+              <button type="button" id="compare-clear" class="button" hidden>Remove comparison</button>
+              <span id="compare-status" class="help" role="status"></span>
+            </div>
+            <p class="help" id="compare-reminder">
+              To compare next time, press "Copy link to these answers" above and save the link
+              somewhere you will find it again. This page keeps nothing, so the link is the only copy.
+            </p>
+          </div>
+
+          <div id="since" hidden>
+            <h3 id="since-title">Since last time</h3>
+            <p class="body" id="since-overall"></p>
+            <div class="table-wrap">
+              <table id="since-table" aria-labelledby="since-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Area</th>
+                    <th scope="col">Last time</th>
+                    <th scope="col">Now</th>
+                    <th scope="col">Change</th>
+                  </tr>
+                </thead>
+                <tbody id="since-rows"></tbody>
+              </table>
+            </div>
+            <p class="help" id="since-note"></p>
+            <div id="since-lists"></div>
+          </div>
+
           <h3 id="areas-title">Scores by area</h3>
           <div id="chart" class="bar-chart" role="img"></div>
           <div class="table-wrap">

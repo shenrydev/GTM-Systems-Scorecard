@@ -24,6 +24,11 @@
   var PLAN_NAME = "gtm-systems-scorecard-90-day-plan.md";
 
   var lastResult = null;
+  // The answers of an earlier run to compare against, or null. They come from
+  // a pasted link through the strict reader, live only in the open page, and
+  // are gone on reload.
+  var earlier = null;
+  var lastComparison = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -113,7 +118,13 @@
   }
 
   function context() {
-    return { company: byId("company").value, tools: TOOLS, levels: Score.LEVELS, answerText: Score.answerText };
+    return {
+      company: byId("company").value,
+      tools: TOOLS,
+      levels: Score.LEVELS,
+      answerText: Score.answerText,
+      comparison: lastComparison,
+    };
   }
 
   // One gap: the question, the answer picked, what good looks like, the
@@ -211,10 +222,70 @@
     });
   }
 
+  // One question that changed between the two runs, with both answers.
+  function movedItem(entry) {
+    var item = make("li", "gap");
+    var title = make("p", "gap-title");
+    title.appendChild(make("strong", "", entry.question.text));
+    title.appendChild(make("span", "gap-area", " " + entry.area.name));
+    item.appendChild(title);
+    [
+      ["Last time", entry.before],
+      ["Now", entry.now],
+    ].forEach(function (side) {
+      var row = make("p");
+      row.appendChild(make("span", "gap-label", side[0] + ": "));
+      row.appendChild(document.createTextNode(Score.answerText(entry.question, side[1])));
+      item.appendChild(row);
+    });
+    return item;
+  }
+
+  // The earlier run beside the current one: overall, each area, and the
+  // questions that moved. Every piece of text is a number worked out here or
+  // one of the fixed texts in the data file.
+  function renderSince(comparison) {
+    byId("since").hidden = !comparison;
+    byId("compare-clear").hidden = !comparison;
+    var body = byId("since-rows");
+    var lists = byId("since-lists");
+    empty(body);
+    empty(lists);
+    if (!comparison) return;
+
+    byId("since-overall").textContent = "Overall score: " + Report.overallChangeText(comparison);
+    comparison.areas.forEach(function (area) {
+      var row = make("tr");
+      var head = make("th", "", area.name);
+      head.setAttribute("scope", "row");
+      row.appendChild(head);
+      row.appendChild(make("td", "", area.before.percent === null ? "No score yet" : area.before.percent + "%"));
+      row.appendChild(make("td", "", area.now.percent === null ? "No score yet" : area.now.percent + "%"));
+      row.appendChild(make("td", "", Report.changeText(area.change)));
+      body.appendChild(row);
+    });
+    var note = Report.SINCE_UNITS + " The earlier run had " + comparison.overall.before.answered + " of " + QUESTIONS.length + " questions answered.";
+    if (comparison.notCompared > 0)
+      note += " " + plural(comparison.notCompared, "question was", "questions were") + " not compared. " + Report.NOT_COMPARED_NOTE;
+    byId("since-note").textContent = note;
+
+    Report.SINCE_LISTS.forEach(function (list) {
+      var entries = comparison[list[0]];
+      lists.appendChild(make("h4", "", list[1] + ": " + entries.length));
+      if (entries.length === 0) return;
+      var group = make("ul", "gaps moved");
+      entries.forEach(function (entry) {
+        group.appendChild(movedItem(entry));
+      });
+      lists.appendChild(group);
+    });
+  }
+
   // Scores what is ticked and redraws everything that depends on it.
   function render() {
     var result = Score.score(AREAS, QUESTIONS, readAnswers());
     lastResult = result;
+    lastComparison = earlier === null ? null : Score.compare(Score.score(AREAS, QUESTIONS, earlier), result);
     var overall = result.overall;
     var total = overall.total;
 
@@ -237,6 +308,7 @@
     if (overall.notApplicable > 0) note += " " + plural(overall.notApplicable, "question", "questions") + " marked as not applying and left out.";
     byId("overall-note").textContent = note;
 
+    renderSince(lastComparison);
     renderAreas(result);
     renderGaps(result);
     renderStrong(result);
@@ -332,6 +404,36 @@
     return true;
   }
 
+  // Reads the pasted link with the same strict reader a shared link goes
+  // through. The text is never opened as an address and never written to the
+  // page. Once it is read the field is emptied, and only the answers it held,
+  // each one of seven fixed values, are kept until the page is closed.
+  function compareWithPasted() {
+    var field = byId("earlier");
+    var status = byId("compare-status");
+    if (field.value === "") {
+      status.textContent = "Paste a link first.";
+      return;
+    }
+    var answers = Share.decodePasted(field.value, QUESTIONS.length);
+    if (answers === null) {
+      status.textContent = "That is not a link from this scorecard, so it was ignored. Nothing changed.";
+      return;
+    }
+    var clean = Score.normalizeAnswers(QUESTIONS, answers);
+    var answered = clean.filter(function (answer) {
+      return answer !== null;
+    }).length;
+    if (answered === 0) {
+      status.textContent = "That link has no answers in it, so there is nothing to compare.";
+      return;
+    }
+    earlier = clean;
+    field.value = "";
+    render();
+    status.textContent = "Comparing with the earlier run. What changed is below.";
+  }
+
   buildQuestions();
   renderLevels();
   byId("progress").max = QUESTIONS.length;
@@ -392,6 +494,19 @@
   byId("save-plan").addEventListener("click", function () {
     var text = Report.buildPlan(lastResult, Score.plan(lastResult.gaps), context());
     saveFile(text, "text/markdown;charset=utf-8", PLAN_NAME, "Saved " + PLAN_NAME + ".");
+  });
+
+  byId("compare").addEventListener("click", compareWithPasted);
+
+  byId("earlier").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") compareWithPasted();
+  });
+
+  byId("compare-clear").addEventListener("click", function () {
+    earlier = null;
+    render();
+    byId("compare-status").textContent = "Comparison removed.";
+    byId("compare").focus();
   });
 
   byId("print").addEventListener("click", function () {

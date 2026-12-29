@@ -492,6 +492,17 @@ thead th {
   font-weight: 500;
 }
 
+/* The questions that moved between two runs. A plain list, no numbers. */
+.moved {
+  padding: 0;
+  list-style: none;
+}
+
+.moved .gap:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 footer {
   margin-top: 2.5rem;
   color: var(--muted);
