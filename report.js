@@ -84,8 +84,74 @@
     });
   }
 
+  var SINCE_TITLE = "Since last time";
+  var SINCE_INTRO = "Compared with an earlier set of answers, pasted in as a link.";
+  var SINCE_UNITS = "Changes are in percentage points.";
+  var NOT_COMPARED_NOTE = "A question that was blank or marked Does not apply either time is left out.";
+  // The four lists of questions in a comparison, with the heading for each.
+  var SINCE_LISTS = [
+    ["up", "Moved up"],
+    ["down", "Moved down"],
+    ["closed", "Gaps closed"],
+    ["opened", "New gaps"],
+  ];
+
+  // A change in a score, in words. Null means one side had no score.
+  function changeText(change) {
+    if (typeof change !== "number" || !isFinite(change)) return "No score both times";
+    if (change === 0) return "No change";
+    return (change > 0 ? "Up " : "Down ") + Math.abs(change);
+  }
+
+  function percentText(percent) {
+    return percent === null ? "No score yet" : percent + "%";
+  }
+
+  // The overall score then and now, as one line.
+  function overallChangeText(comparison) {
+    var overall = comparison.overall;
+    var text = scoreText(overall.before) + " last time. " + scoreText(overall.now) + " now.";
+    if (overall.change === null) return text;
+    return text + " " + changeText(overall.change) + (overall.change === 0 ? "." : " percentage points.");
+  }
+
+  // The "Since last time" section of the summary. `comparison` is what
+  // compare() in score.js returned. Every answer is one of the fixed texts in
+  // the data file, and still goes through the same escape as everything else.
+  function sinceLines(comparison, answerText) {
+    var lines = ["", "### " + SINCE_TITLE, "", SINCE_INTRO, ""];
+    lines.push("- **Overall score:** " + overallChangeText(comparison));
+    lines.push("- **Questions that moved up:** " + comparison.up.length);
+    lines.push("- **Questions that moved down:** " + comparison.down.length);
+    lines.push("- **Gaps closed:** " + comparison.closed.length);
+    lines.push("- **New gaps:** " + comparison.opened.length);
+    if (comparison.notCompared > 0) lines.push("- **Not compared:** " + comparison.notCompared + ". " + NOT_COMPARED_NOTE);
+    lines.push("", "| Area | Last time | Now | Change |", "| --- | --- | --- | --- |");
+    comparison.areas.forEach(function (area) {
+      lines.push(
+        "| " + esc(area.name) + " | " + percentText(area.before.percent) + " | " + percentText(area.now.percent) + " | " +
+          changeText(area.change) + " |"
+      );
+    });
+    lines.push("", SINCE_UNITS);
+    SINCE_LISTS.forEach(function (list) {
+      var entries = comparison[list[0]];
+      if (entries.length === 0) return;
+      lines.push("", "**" + list[1] + "**", "");
+      entries.forEach(function (entry) {
+        lines.push(
+          "- **" + esc(entry.question.text) + "** (" + esc(entry.area.name) + ")",
+          "   - Last time: " + esc(answerText(entry.question, entry.before)),
+          "   - Now: " + esc(answerText(entry.question, entry.now))
+        );
+      });
+    });
+    return lines;
+  }
+
   // The Markdown summary. `result` is what score() returned, `context` holds
-  // { company, tools, levels, answerText }.
+  // { company, tools, levels, answerText } and, when an earlier run is being
+  // compared, { comparison }.
   function buildSummary(result, context) {
     var overall = result.overall;
     var lines = [heading(TITLE, context.company), "", DISCLAIMER, ""];
@@ -102,6 +168,8 @@
           (area.level ? esc(area.level.name) : "") + " | " + area.answered + " of " + area.total + " |"
       );
     });
+
+    if (context.comparison) lines = lines.concat(sinceLines(context.comparison, context.answerText));
 
     lines.push("", "### Top three to fix first", "");
     if (result.gaps.length === 0) lines.push("No gaps yet. A gap is a question answered at one of the two lowest levels, or Not sure.");
@@ -178,19 +246,36 @@
     "Free tool",
   ];
 
+  // The columns added to the right when an earlier run is being compared.
+  var CSV_SINCE_HEADERS = [
+    "Area score % last time",
+    "Answer last time",
+    "Points last time",
+    "Change since last time",
+    "Gap since last time",
+  ];
+  var DIRECTION_WORDS = { up: "Up", down: "Down", same: "Same", none: "Not compared" };
+  var GAP_WORDS = { closed: "Closed", opened: "New" };
+
+  function ownWord(words, key) {
+    return Object.prototype.hasOwnProperty.call(words, key) ? words[key] : "";
+  }
+
   // One row for each question, under one header row. Numbers stay numbers.
-  // csv.js makes every text cell safe before it is written.
+  // csv.js makes every text cell safe before it is written. With an earlier
+  // run to compare, five more columns go on the right of every row.
   function buildCsvRows(result, context) {
+    var comparison = context.comparison || null;
     var company = cleanCompany(context.company);
     var rankOf = {};
     result.gaps.forEach(function (gap) {
       rankOf[gap.index] = gap.rank;
     });
-    var rows = [CSV_HEADERS];
-    result.items.forEach(function (item) {
+    var rows = [comparison ? CSV_HEADERS.concat(CSV_SINCE_HEADERS) : CSV_HEADERS];
+    result.items.forEach(function (item, position) {
       var counted = item.answer !== null && item.answer !== "x";
       var tool = toolFor(item.question, context.tools);
-      rows.push([
+      var row = [
         company,
         item.area.name,
         item.area.percent === null ? "" : item.area.percent,
@@ -204,7 +289,21 @@
         item.question.good,
         item.question.step,
         tool ? tool.url : "",
-      ]);
+      ];
+      if (comparison) {
+        var entry = comparison.items[position];
+        var before = comparison.areas.filter(function (area) {
+          return area.id === item.area.id;
+        })[0].before;
+        row.push(
+          before.percent === null ? "" : before.percent,
+          context.answerText(item.question, entry.before),
+          entry.beforePoints === null ? "" : entry.beforePoints,
+          ownWord(DIRECTION_WORDS, entry.direction),
+          ownWord(GAP_WORDS, entry.gap)
+        );
+      }
+      rows.push(row);
     });
     return rows;
   }
@@ -216,6 +315,13 @@
     RANK_RULE: RANK_RULE,
     NOT_SURE_NOTE: NOT_SURE_NOTE,
     CSV_HEADERS: CSV_HEADERS,
+    CSV_SINCE_HEADERS: CSV_SINCE_HEADERS,
+    SINCE_TITLE: SINCE_TITLE,
+    SINCE_UNITS: SINCE_UNITS,
+    SINCE_LISTS: SINCE_LISTS,
+    NOT_COMPARED_NOTE: NOT_COMPARED_NOTE,
+    changeText: changeText,
+    overallChangeText: overallChangeText,
     cleanCompany: cleanCompany,
     escapeMarkdown: escapeMarkdown,
     buildSummary: buildSummary,
