@@ -261,7 +261,7 @@
       row.appendChild(head);
       row.appendChild(make("td", "", area.before.percent === null ? "No score yet" : area.before.percent + "%"));
       row.appendChild(make("td", "", area.now.percent === null ? "No score yet" : area.now.percent + "%"));
-      row.appendChild(make("td", "", Report.changeText(area.change)));
+      row.appendChild(make("td", "", Report.changeText(area.change, area.before.percent, area.now.percent)));
       body.appendChild(row);
     });
     var note = Report.SINCE_UNITS + " The earlier run had " + comparison.overall.before.answered + " of " + QUESTIONS.length + " questions answered.";

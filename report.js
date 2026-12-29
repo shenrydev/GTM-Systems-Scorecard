@@ -96,9 +96,16 @@
     ["opened", "New gaps"],
   ];
 
-  // A change in a score, in words. Null means one side had no score.
-  function changeText(change) {
-    if (typeof change !== "number" || !isFinite(change)) return "No score both times";
+  // A change in a score, in words. A change that is not a number means a
+  // side had no score, and `before` and `now`, the two percents, say which.
+  function changeText(change, before, now) {
+    if (typeof change !== "number" || !isFinite(change)) {
+      var hadBefore = typeof before === "number" && isFinite(before);
+      var hasNow = typeof now === "number" && isFinite(now);
+      if (hasNow && !hadBefore) return "No score last time";
+      if (hadBefore && !hasNow) return "No score now";
+      return "No score both times";
+    }
     if (change === 0) return "No change";
     return (change > 0 ? "Up " : "Down ") + Math.abs(change);
   }
@@ -130,7 +137,7 @@
     comparison.areas.forEach(function (area) {
       lines.push(
         "| " + esc(area.name) + " | " + percentText(area.before.percent) + " | " + percentText(area.now.percent) + " | " +
-          changeText(area.change) + " |"
+          changeText(area.change, area.before.percent, area.now.percent) + " |"
       );
     });
     lines.push("", SINCE_UNITS);

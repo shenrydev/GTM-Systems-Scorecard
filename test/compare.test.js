@@ -250,6 +250,30 @@ test("a change is written as Up, Down or No change, never with a sign a spreadsh
   [null, undefined, NaN, Infinity, "5", "=1+1"].forEach((value) => assert.equal(Report.changeText(value), "No score both times"));
 });
 
+test("a change with a score missing says which side has none", () => {
+  assert.equal(Report.changeText(null, null, 40), "No score last time");
+  assert.equal(Report.changeText(null, 40, null), "No score now");
+  assert.equal(Report.changeText(null, null, null), "No score both times");
+  assert.equal(Report.changeText(null, "=1+1", "40"), "No score both times");
+  // One answer now, in the first area, against a full earlier run.
+  const first = AREAS[0];
+  const one = all(null);
+  one[QUESTIONS.findIndex((question) => question.area === first.id)] = 3;
+  const fewer = compare(all(2), one);
+  const more = compare(one, all(2));
+  const none = compare(one, one);
+  const row = (comparison, index) => {
+    const area = comparison.areas[index];
+    return Report.changeText(area.change, area.before.percent, area.now.percent);
+  };
+  assert.equal(row(fewer, 0), "Up 33");
+  assert.equal(row(fewer, 1), "No score now");
+  assert.equal(row(more, 1), "No score last time");
+  assert.equal(row(none, 1), "No score both times");
+  const table = (comparison) => Report.buildSummary(result(one), context(comparison, "")).split("\n").filter((line) => line.startsWith("| " + comparison.areas[1].name + " |"));
+  assert.deepEqual(table(fewer).slice(-1), ["| " + AREAS[1].name + " | 67% | No score yet | No score now |"]);
+});
+
 test("the overall line gives both scores, both levels and the change", () => {
   assert.equal(Report.overallChangeText(example), "29%, Ad hoc last time. 39%, Ad hoc now. Up 10 percentage points.");
   assert.equal(Report.overallChangeText(compare(all(3), all(1))), "100%, Engineered last time. 33%, Ad hoc now. Down 67 percentage points.");
