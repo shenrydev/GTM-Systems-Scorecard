@@ -179,6 +179,75 @@
     };
   }
 
+  // The points an answer counts for, or null when it is left out of the math.
+  function countedPoints(answer) {
+    if (answer === null || answer === NOT_APPLICABLE) return null;
+    return answer === NOT_SURE ? 0 : answer;
+  }
+
+  function changeOf(before, now) {
+    return before === null || now === null ? null : now - before;
+  }
+
+  function side(tally) {
+    return { percent: tally.percent, level: tally.level, answered: tally.answered };
+  }
+
+  // Sets an earlier run beside the current one. Both are what score()
+  // returned for the same questions. Returns null when they do not line up.
+  //   A question moved up or down when both answers count and the points differ.
+  //   "Not sure" counts as 0, so going from "Not sure" to the lowest level is no move.
+  //   A gap closed when it was a gap then and is at one of the two highest levels now.
+  //   A gap opened when it was at one of the two highest levels then and is a gap now.
+  //   A question with a blank or "Does not apply" answer on either side is not compared.
+  function compare(earlier, current) {
+    if (!earlier || !current || !Array.isArray(earlier.items) || !Array.isArray(current.items)) return null;
+    if (earlier.items.length !== current.items.length || earlier.areas.length !== current.areas.length) return null;
+    var out = { up: [], down: [], closed: [], opened: [], same: 0, notCompared: 0 };
+    out.overall = {
+      before: side(earlier.overall),
+      now: side(current.overall),
+      change: changeOf(earlier.overall.percent, current.overall.percent),
+    };
+    out.areas = current.areas.map(function (area, index) {
+      var then = earlier.areas[index];
+      return { id: area.id, name: area.name, before: side(then), now: side(area), change: changeOf(then.percent, area.percent) };
+    });
+    out.items = current.items.map(function (item, index) {
+      var before = earlier.items[index].answer;
+      var was = countedPoints(before);
+      var is = countedPoints(item.answer);
+      var entry = {
+        index: index,
+        question: item.question,
+        area: item.area,
+        before: before,
+        now: item.answer,
+        beforePoints: was,
+        nowPoints: is,
+        direction: "none",
+        gap: "",
+      };
+      if (was === null || is === null) {
+        out.notCompared++;
+        return entry;
+      }
+      entry.direction = is > was ? "up" : is < was ? "down" : "same";
+      if (entry.direction === "up") out.up.push(entry);
+      else if (entry.direction === "down") out.down.push(entry);
+      else out.same++;
+      if (isGap(before) && !isGap(item.answer)) {
+        entry.gap = "closed";
+        out.closed.push(entry);
+      } else if (!isGap(before) && isGap(item.answer)) {
+        entry.gap = "opened";
+        out.opened.push(entry);
+      }
+      return entry;
+    });
+    return out;
+  }
+
   var api = {
     MAX_POINTS: MAX_POINTS,
     NOT_SURE: NOT_SURE,
@@ -193,6 +262,7 @@
     isGap: isGap,
     score: score,
     plan: plan,
+    compare: compare,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardScore = api;

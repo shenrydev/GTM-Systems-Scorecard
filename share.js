@@ -15,6 +15,8 @@
   var BLANK = "-";
   // A fragment longer than this is not even looked at.
   var MAX_LENGTH = 200;
+  // Pasted text longer than this is not even looked at.
+  var MAX_PASTED = 2048;
 
   function encode(answers) {
     return (
@@ -50,7 +52,22 @@
     return answers;
   }
 
-  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, encode: encode, decode: decode };
+  // Reads the answers out of text someone pasted: a whole share link, or just
+  // the part from "a=" on. The text is never opened as an address. Spaces and
+  // line breaks around it are dropped. What comes before the first "#" must be
+  // nothing at all or look like a plain web or file address, and is then
+  // thrown away. The rest goes through decode above, so the same rules apply
+  // and no pasted text is ever passed on.
+  function decodePasted(text, count) {
+    if (typeof text !== "string" || text.length > MAX_PASTED) return null;
+    var trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+    var at = trimmed.indexOf("#");
+    if (at === -1) return decode(trimmed, count);
+    if (at > 0 && !/^(https?|file):\/\/[A-Za-z0-9._~%\/:@?&=+,;!$*()\[\]-]*$/i.test(trimmed.slice(0, at))) return null;
+    return decode(trimmed.slice(at), count);
+  }
+
+  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardShare = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
