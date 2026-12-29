@@ -821,12 +821,62 @@ test("the comparison follows the answers as they change, and the earlier run sta
   assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 41%, Managed now\. Up 12 percentage points\.$/);
   assert.equal(page.get("since-lists").children[0].textContent, "Moved up: 9");
   assert.equal(page.get("since-lists").children.filter((node) => node.tagName === "h4")[2].textContent, "Gaps closed: 5");
-  // Clearing the answers hides the results. The earlier run is still there for the retake.
+});
+
+test("Clear answers drops the earlier run, so one new answer is not compared with it", () => {
+  const page = openPage();
+  page.click("load-example");
+  pasteAndCompare(page, EARLIER);
+  assert.equal(page.get("since").hidden, false);
   page.click("clear");
   assert.equal(page.get("results-body").hidden, true);
-  page.pick("crm-duplicates", 0);
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("compare-clear").hidden, true);
+  assert.equal(page.get("since-rows").children.length, 0);
+  assert.equal(page.get("compare-status").textContent, "Comparison removed.");
+  assert.equal(page.get("start-status").textContent, "Answers cleared. The comparison was removed too.");
+  page.pick("crm-duplicates", 3);
+  assert.equal(page.get("overall-score").textContent, "100%, Engineered");
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("since-overall").textContent.includes("29%"), false);
+  page.click("copy-summary");
+  assert.ok(!page.copied[0].includes("Since last time"));
+  // With no earlier run to drop, the message is the plain one.
+  page.click("clear");
+  assert.equal(page.get("start-status").textContent, "Answers cleared.");
+});
+
+test("Load an example drops the earlier run too, and the example can then be compared afresh", () => {
+  const page = openPage();
+  page.pick("crm-duplicates", 3);
+  pasteAndCompare(page, EARLIER);
   assert.equal(page.get("since").hidden, false);
-  assert.equal(page.get("since-rows").children[0].textContent, "CRM data quality13%0%Down 13");
+  page.click("load-example");
+  assert.deepEqual(page.answers(), EXAMPLE.answers);
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("compare-status").textContent, "Comparison removed.");
+  assert.equal(page.get("start-status").textContent, "Example loaded. It is a made-up company. The comparison was removed.");
+  pasteAndCompare(page, EARLIER);
+  assert.match(page.get("since-overall").textContent, /Up 10 percentage points\.$/);
+  const fresh = openPage();
+  fresh.click("load-example");
+  assert.equal(fresh.get("start-status").textContent, "Example loaded. It is a made-up company.");
+});
+
+test("Since last time says how many questions are answered now when the retake is part way through", () => {
+  const page = openPage();
+  page.pick("crm-duplicates", 3);
+  pasteAndCompare(page, EARLIER);
+  assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 100%, Engineered now\. Up 71 percentage points\.$/);
+  assert.equal(
+    page.get("since-note").textContent,
+    "Changes are in percentage points. The earlier run had 29 of 30 questions answered. This run has 1 of 30 answered so far. 29 questions were not compared. A question that was blank or marked Does not apply either time is left out."
+  );
+  assert.equal(page.get("since-rows").children[1].children[3].textContent, "No score now");
+  // With every question answered the note stays as it was.
+  const full = openPage("#a=" + "3".repeat(30));
+  pasteAndCompare(full, EARLIER);
+  assert.doesNotMatch(full.get("since-note").textContent, /This run has/);
 });
 
 test("an old link still opens, and can then be compared with a link pasted in", () => {

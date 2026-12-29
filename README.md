@@ -54,7 +54,9 @@ Answer the questions again a quarter later, then paste the link you saved into "
 - A question moved when both answers count and the points differ. "Not sure" counts as 0. A gap closed when it was a gap then and is at one of the two highest levels now. A question that was blank or marked "Does not apply" either time is not compared.
 - A change is the difference between two whole percents, in percentage points.
 - The same section is added to the Markdown summary and the printed report, and the CSV gains five columns on the right: the earlier area score, the earlier answer, its points, the change and the gap.
-- "Remove comparison" takes it all away again. The 90 day plan is not changed by a comparison.
+- "Remove comparison" takes it all away again. So do "Clear answers" and "Load an example", so a fresh start is never compared with an old run. Paste the link again to compare.
+- While a retake is part way through, the section says how many questions are answered so far, and an area with no answers yet reads "No score now".
+- The 90 day plan is not changed by a comparison.
 
 To try it, load the example, then paste this earlier run for the same made-up company:
 
@@ -199,7 +201,7 @@ Needs Node 20 or newer. No install step.
 node --test
 ```
 
-There are 387 tests. They run on Linux and Windows on every push.
+There are 390 tests. They run on Linux and Windows on every push.
 
 ## Files
 

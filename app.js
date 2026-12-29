@@ -251,7 +251,11 @@
     var lists = byId("since-lists");
     empty(body);
     empty(lists);
-    if (!comparison) return;
+    if (!comparison) {
+      byId("since-overall").textContent = "";
+      byId("since-note").textContent = "";
+      return;
+    }
 
     byId("since-overall").textContent = "Overall score: " + Report.overallChangeText(comparison);
     comparison.areas.forEach(function (area) {
@@ -265,6 +269,9 @@
       body.appendChild(row);
     });
     var note = Report.SINCE_UNITS + " The earlier run had " + comparison.overall.before.answered + " of " + QUESTIONS.length + " questions answered.";
+    // A retake that is part way through says so, since its score is from fewer answers.
+    if (comparison.overall.now.answered < QUESTIONS.length)
+      note += " This run has " + comparison.overall.now.answered + " of " + QUESTIONS.length + " answered so far.";
     if (comparison.notCompared > 0)
       note += " " + plural(comparison.notCompared, "question was", "questions were") + " not compared. " + Report.NOT_COMPARED_NOTE;
     byId("since-note").textContent = note;
@@ -454,23 +461,37 @@
     byId("print-company").textContent = Report.cleanCompany(byId("company").value);
   });
 
+  // Forgets the earlier run. Returns true when there was one. Starting again,
+  // or swapping in the made-up company, must not leave an old run behind to
+  // be compared with answers it has nothing to do with.
+  function dropEarlier() {
+    if (earlier === null) return false;
+    earlier = null;
+    // Taken down here as well, since render() leaves the results alone when nothing is answered.
+    renderSince(null);
+    byId("compare-status").textContent = "Comparison removed.";
+    return true;
+  }
+
   byId("load-example").addEventListener("click", function () {
+    var dropped = dropEarlier();
     applyAnswers(Data.EXAMPLE.answers);
     byId("company").value = Data.EXAMPLE.company;
     byId("print-company").textContent = Data.EXAMPLE.company;
     render();
-    setStatus("start-status", "Example loaded. It is a made-up company.");
+    setStatus("start-status", "Example loaded. It is a made-up company." + (dropped ? " The comparison was removed." : ""));
     byId("results").scrollIntoView();
   });
 
   byId("clear").addEventListener("click", function () {
+    var dropped = dropEarlier();
     applyAnswers([]);
     if (byId("company").value === Data.EXAMPLE.company) {
       byId("company").value = "";
       byId("print-company").textContent = "";
     }
     render();
-    setStatus("start-status", "Answers cleared.");
+    setStatus("start-status", "Answers cleared." + (dropped ? " The comparison was removed too." : ""));
   });
 
   byId("go-results").addEventListener("click", function () {
