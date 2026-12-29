@@ -311,6 +311,7 @@ test("the list of files in the project is pinned", () => {
     "screenshot.png",
     "share.js",
     "style.css",
+    "test/compare.test.js",
     "test/csv.test.js",
     "test/questions.test.js",
     "test/report.test.js",
@@ -359,10 +360,10 @@ test("the styles set no fixed width that could push a narrow screen sideways", (
 
 test("every control on the page has a label, and every button has words on it", () => {
   const ids = [...html.matchAll(/<(?:input|select|textarea|progress)\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["company", "progress", "copy-text"]);
+  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier"]);
   ids.forEach((id) => assert.match(html, new RegExp(`<label for="${id}"`), `${id} has no label`));
   const buttons = [...html.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)];
-  assert.equal(buttons.length, 8);
+  assert.equal(buttons.length, 10);
   buttons.forEach((m) => {
     assert.ok(m[1].trim().length > 3, m[0]);
     assert.match(m[0], /type="button"/);
@@ -524,7 +525,7 @@ function openPage(hash) {
 
 test("the page builds 30 questions with six radio buttons each, all from the data file", () => {
   const page = openPage();
-  const radios = page.made.filter((node) => node.tagName === "input" && node.id !== "company");
+  const radios = page.made.filter((node) => node.tagName === "input" && node.id !== "company" && node.id !== "earlier");
   assert.equal(radios.length, 180);
   radios.forEach((radio) => {
     assert.equal(radio.type, "radio");
@@ -707,21 +708,286 @@ test("the page shows the four levels with their cut-offs", () => {
   );
 });
 
+// Retake and compare. An earlier link is pasted into a field, read by the
+// strict reader, and set beside the current answers.
+const EARLIER = "a=0110n110021123211n0x201130n00-";
+const PAGE_URL = "https://shenrydev.github.io/GTM-Systems-Scorecard/";
+
+function pasteAndCompare(page, text) {
+  page.get("earlier").value = text;
+  page.click("compare");
+}
+
+test("pasted text reaches one function, the strict reader, and is never opened, stored or written out", () => {
+  const app = read("app.js");
+  const reader = app.slice(app.indexOf("function compareWithPasted()"), app.indexOf("buildQuestions();"));
+  assert.ok(reader.length > 0);
+  assert.match(reader, /var answers = Share\.decodePasted\(field\.value, QUESTIONS\.length\);/);
+  assert.match(reader, /if \(answers === null\) \{/);
+  assert.match(reader, /var clean = Score\.normalizeAnswers\(QUESTIONS, answers\);/);
+  assert.match(reader, /earlier = clean;\s+field\.value = "";/);
+  assert.equal(app.match(/decodePasted\(/g).length, 1);
+  // The field is only ever read inside that function, and once more to listen for Enter.
+  assert.deepEqual(app.match(/byId\("earlier"\)[^;\n]*/g), ['byId("earlier")', 'byId("earlier").addEventListener("keydown", function (event) {']);
+  assert.equal(app.match(/field\.value/g).length, 3);
+  // Nothing in the reader builds a link, moves the page or sets an attribute.
+  assert.doesNotMatch(reader, /href|location|history|setAttribute|window\.open|new URL|createElement|make\(/);
+  for (const name of scripts) assert.doesNotMatch(read(name), /new URL\(|URL\.parse|\.assign\(|\.navigate\(/, name);
+  // The strict reader's own rules.
+  const share = read("share.js");
+  assert.match(share, /if \(typeof text !== "string" \|\| text\.length > MAX_PASTED\) return null;/);
+  assert.match(share, /var MAX_PASTED = 2048;/);
+  assert.match(share, /return decode\(trimmed\.slice\(at\), count\);/);
+  assert.match(html, /<input id="earlier" type="text" maxlength="2048" autocomplete="off" spellcheck="false"/);
+});
+
+test("the page tells people to save the link so they can compare later", () => {
+  const text = html.replace(/\s+/g, " ");
+  assert.match(text, /To compare next time, press "Copy link to these answers" above and save the link/);
+  assert.match(text, /The link is read on this page\. It is never opened, stored or sent\./);
+  assert.equal(html.match(/>Copy link to these answers</g).length, 1);
+});
+
+test("pasting the earlier example link shows the earlier scores, the change in each and what moved", () => {
+  const page = openPage();
+  page.click("load-example");
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("compare-clear").hidden, true);
+  pasteAndCompare(page, PAGE_URL + "#" + EARLIER);
+  assert.equal(page.get("since").hidden, false);
+  assert.equal(page.get("compare-clear").hidden, false);
+  assert.equal(page.get("since-overall").textContent, "Overall score: 29%, Ad hoc last time. 39%, Ad hoc now. Up 10 percentage points.");
+  assert.deepEqual(page.get("since-rows").children.map((row) => row.children.map((cell) => cell.textContent)), [
+    ["CRM data quality", "13%", "33%", "Up 20"],
+    ["Lead routing and speed to lead", "27%", "40%", "Up 13"],
+    ["Pipeline and forecasting", "60%", "60%", "No change"],
+    ["Reporting and attribution", "17%", "33%", "Up 16"],
+    ["Tools and automation", "47%", "47%", "No change"],
+    ["AI and agent readiness", "0%", "20%", "Up 20"],
+  ]);
+  page.get("since-rows").children.forEach((row) => assert.equal(row.children[0].attributes.scope, "row"));
+  assert.equal(
+    page.get("since-note").textContent,
+    "Changes are in percentage points. The earlier run had 29 of 30 questions answered. 2 questions were not compared. A question that was blank or marked Does not apply either time is left out."
+  );
+  const lists = page.get("since-lists").children;
+  assert.deepEqual(lists.filter((node) => node.tagName === "h4").map((node) => node.textContent), ["Moved up: 9", "Moved down: 2", "Gaps closed: 4", "New gaps: 1"]);
+  assert.deepEqual(lists.filter((node) => node.tagName === "ul").map((node) => node.children.length), [9, 2, 4, 1]);
+  assert.equal(
+    lists[1].children[0].textContent,
+    "How are duplicate accounts, contacts and leads handled? CRM data qualityLast time: Nobody checks for duplicates.Now: Duplicates are cleaned up by hand when someone complains."
+  );
+  // The current results are untouched.
+  assert.deepEqual(page.answers(), EXAMPLE.answers);
+  assert.equal(page.get("overall-score").textContent, "39%, Ad hoc");
+  assert.equal(page.get("area-rows").children.length, 6);
+});
+
+test("a pasted link is emptied from its field once read, and never reaches the address or the copied link", () => {
+  const page = openPage();
+  page.click("load-example");
+  pasteAndCompare(page, "https://example.com/some/copy/#" + EARLIER);
+  assert.equal(page.get("earlier").value, "");
+  assert.deepEqual(page.replaced, []);
+  assert.equal(page.location.hash, "");
+  assert.equal(page.location.href, PAGE_URL);
+  page.click("copy-link");
+  assert.deepEqual(page.copied, [PAGE_URL + "#a=12101310022123112n1x301120n102"]);
+  page.made.forEach((node) => {
+    assert.ok(!node.text.includes("example.com/some"));
+    assert.ok(!String(node.value).includes("example.com/some"));
+    assert.ok(node.href === undefined || !String(node.href).includes("example.com"));
+    Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes("example.com")));
+  });
+});
+
+test("just the answers part works, and so does pressing Enter in the field", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.get("earlier").value = "  " + EARLIER + "\n";
+  page.get("earlier").listeners.keydown.forEach((handler) => handler({ key: "a" }));
+  assert.equal(page.get("since").hidden, true);
+  page.get("earlier").listeners.keydown.forEach((handler) => handler({ key: "Enter" }));
+  assert.equal(page.get("since").hidden, false);
+  assert.match(page.get("compare-status").textContent, /^Comparing with the earlier run\./);
+});
+
+test("the comparison follows the answers as they change, and the earlier run stays as it was", () => {
+  const page = openPage();
+  page.click("load-example");
+  pasteAndCompare(page, EARLIER);
+  page.pick("crm-duplicates", 3);
+  assert.equal(page.get("since-rows").children[0].textContent, "CRM data quality13%47%Up 34");
+  assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 41%, Managed now\. Up 12 percentage points\.$/);
+  assert.equal(page.get("since-lists").children[0].textContent, "Moved up: 9");
+  assert.equal(page.get("since-lists").children.filter((node) => node.tagName === "h4")[2].textContent, "Gaps closed: 5");
+  // Clearing the answers hides the results. The earlier run is still there for the retake.
+  page.click("clear");
+  assert.equal(page.get("results-body").hidden, true);
+  page.pick("crm-duplicates", 0);
+  assert.equal(page.get("since").hidden, false);
+  assert.equal(page.get("since-rows").children[0].textContent, "CRM data quality13%0%Down 13");
+});
+
+test("an old link still opens, and can then be compared with a link pasted in", () => {
+  const page = openPage("#a=12101310022123112n1x301120n102");
+  assert.deepEqual(page.answers(), EXAMPLE.answers);
+  pasteAndCompare(page, "#" + EARLIER);
+  assert.match(page.get("since-overall").textContent, /Up 10 percentage points\.$/);
+  // A link opened in the address replaces the current answers, not the earlier run.
+  page.openLink("#a=" + "3".repeat(30));
+  assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 100%, Engineered now\. Up 71 percentage points\.$/);
+});
+
+test("Remove comparison takes the section away and the downloads go back to what they were", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.click("copy-summary");
+  page.click("save-csv");
+  pasteAndCompare(page, EARLIER);
+  page.click("copy-summary");
+  page.click("save-csv");
+  page.click("compare-clear");
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("compare-clear").hidden, true);
+  assert.equal(page.get("since-rows").children.length, 0);
+  assert.equal(page.get("since-lists").children.length, 0);
+  assert.equal(page.get("compare-status").textContent, "Comparison removed.");
+  page.click("copy-summary");
+  page.click("save-csv");
+  assert.equal(page.copied[2], page.copied[0]);
+  assert.equal(page.downloads[2].text, page.downloads[0].text);
+  assert.ok(!page.copied[0].includes("Since last time"));
+  assert.match(page.copied[1], /\n### Since last time\n\nCompared with an earlier set of answers, pasted in as a link\.\n\n- \*\*Overall score:\*\* 29%, Ad hoc last time\. 39%, Ad hoc now\. Up 10 percentage points\.\n/);
+  const lines = page.downloads[1].text.split("\r\n");
+  assert.equal(lines.length, 31);
+  assert.ok(lines[0].endsWith(",Free tool,Area score % last time,Answer last time,Points last time,Change since last time,Gap since last time"));
+  assert.ok(lines[1].endsWith(",13,Nobody checks for duplicates.,0,Up,"));
+  assert.equal(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool"), true);
+  assert.deepEqual(page.downloads.map((file) => file.name), Array(3).fill("gtm-systems-scorecard-results.csv"));
+});
+
+for (const [name, text] of [
+  ["a script tag", "<script>alert(1)</script>"],
+  ["a script tag where the answers go", PAGE_URL + "#a=<script>alert(document.domain)</script>"],
+  ["an image with a handler, padded to 30 characters", "#a=<img src=x onerror=alert(1)>12"],
+  ["a javascript address", "javascript:alert(document.cookie)"],
+  ["a javascript address in front of real answers", "javascript:alert(1)//#" + EARLIER],
+  ["a data address in front of real answers", "data:text/html,<b>x</b>#" + EARLIER],
+  ["markup in front of real answers", '"><svg onload=alert(1)>#' + EARLIER],
+  ["a prototype key", "__proto__[polluted]=1&constructor[prototype][y]=2"],
+  ["31 answers", "a=" + "1".repeat(31)],
+  ["a level that does not exist", "a=" + "4".repeat(30)],
+  ["a megabyte of text", "a=" + "1".repeat(1000000)],
+  ["a link to some other page", "https://bad.example/steal?x=1"],
+  ["a spreadsheet formula", '=HYPERLINK("http://bad.example","x")'],
+]) {
+  test(`pasting ${name} is ignored with a plain message and changes nothing`, () => {
+    const page = openPage();
+    page.click("load-example");
+    const before = page.made.length;
+    pasteAndCompare(page, text);
+    assert.equal(page.get("compare-status").textContent, "That is not a link from this scorecard, so it was ignored. Nothing changed.");
+    assert.equal(page.get("since").hidden, true);
+    assert.equal(page.get("compare-clear").hidden, true);
+    assert.deepEqual(page.answers(), EXAMPLE.answers);
+    assert.equal(page.get("overall-score").textContent, "39%, Ad hoc");
+    assert.deepEqual(page.replaced, []);
+    assert.equal(page.location.href, PAGE_URL);
+    // Nothing was built from it, and no part of it was written anywhere but the field it was typed in.
+    assert.equal(page.made.length, before);
+    const marker = text.slice(0, 12);
+    page.made.forEach((node) => {
+      if (node.id === "earlier") return;
+      assert.ok(!node.text.includes(marker));
+      assert.ok(!String(node.value).includes(marker));
+      assert.ok(node.href === undefined || !String(node.href).includes(marker));
+      Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes(marker)));
+    });
+    assert.equal(({}).polluted, undefined);
+    // The same paste on top of a good comparison leaves that comparison alone.
+    pasteAndCompare(page, EARLIER);
+    pasteAndCompare(page, text);
+    assert.equal(page.get("since").hidden, false);
+    assert.match(page.get("since-overall").textContent, /Up 10 percentage points\.$/);
+    page.click("copy-summary");
+    assert.ok(!page.copied[0].includes(marker));
+  });
+}
+
+test("an empty field and a link with no answers each get their own plain message", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.click("compare");
+  assert.equal(page.get("compare-status").textContent, "Paste a link first.");
+  pasteAndCompare(page, "a=" + "-".repeat(30));
+  assert.equal(page.get("compare-status").textContent, "That link has no answers in it, so there is nothing to compare.");
+  assert.equal(page.get("since").hidden, true);
+});
+
+test("comparing makes no new kind of link, sets no attribute but a table scope, and saves nothing", () => {
+  const page = openPage();
+  page.click("load-example");
+  const links = page.made.filter((node) => node.tagName === "a").length;
+  const before = page.made.length;
+  pasteAndCompare(page, EARLIER);
+  const added = page.made.slice(before);
+  assert.ok(added.length > 0);
+  // Redrawing the results makes the same gap links again, to the fixed tool pages. Nothing else is a link.
+  const allowed = Object.keys(TOOLS).map((id) => TOOLS[id].url);
+  assert.equal(added.filter((node) => node.tagName === "a").length, links);
+  added.forEach((node) => {
+    if (node.tagName === "a") return assert.ok(allowed.includes(node.href), node.href);
+    Object.keys(node.attributes).forEach((key) => assert.ok(["scope", "class", "viewBox", "preserveAspectRatio", "aria-hidden", "focusable", "x", "y", "width", "height", "x1", "x2", "y1", "y2", "for", "start"].includes(key), key));
+    assert.equal(node.href, undefined);
+  });
+  assert.deepEqual(page.downloads, []);
+  assert.deepEqual(page.copied, []);
+});
+
+test("the Since last time section prints, and the field and its buttons do not", () => {
+  const flat = html.replace(/\s+/g, " ");
+  const controls = flat.slice(flat.indexOf('<div class="no-print"> <h3 id="compare-title">'), flat.indexOf('<div id="since" hidden>'));
+  ["earlier", "compare", "compare-clear", "compare-status", "compare-reminder"].forEach((id) => assert.ok(controls.includes(`id="${id}"`), id));
+  const since = flat.slice(flat.indexOf('<div id="since" hidden>'), flat.indexOf('<h3 id="areas-title">'));
+  assert.doesNotMatch(since, /no-print/);
+  assert.match(since, /<h3 id="since-title">Since last time<\/h3>/);
+});
+
 // The numbers and links in the README are checked against the code, so the
 // docs cannot drift from what the page does.
 const readme = read("README.md");
 const Score = require("../score.js");
 const { AREAS } = require("../questions.js");
 
-test("the README lists the other nine tools, says one of ten, and links only known places", () => {
-  assert.match(readme, /This is one of ten open source tools in the same series\./);
+test("the README lists the other twelve tools, gives no count of the series, and links only known places", () => {
+  assert.match(readme, /This is one of a series of open source tools\./);
   const start = readme.indexOf("## More free GTM tools");
   const table = readme.slice(start, readme.indexOf("## Contributing"));
+  assert.doesNotMatch(table, /one of (two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|\d+)\b/i);
+  assert.doesNotMatch(readme, /tools in the same series/);
   const rows = table.split("\n").filter((line) => /^\| \[/.test(line));
-  assert.equal(rows.length, 9);
+  assert.deepEqual(
+    rows.map((row) => [row.match(/\]\((https:\/\/seankhenry\.com\/tools\/[a-z-]+)\)/)[1], row.match(/\[Source\]\(https:\/\/github\.com\/shenrydev\/([A-Za-z-]+)\) \|$/)[1]]),
+    [
+      ["https://seankhenry.com/tools/speed-to-lead-calculator", "speed-to-lead-calculator"],
+      ["https://seankhenry.com/tools/crm-dedupe-auditor", "crm-dedupe-auditor"],
+      ["https://seankhenry.com/tools/rev-share-payout-calculator", "rev-share-payout-calculator"],
+      ["https://seankhenry.com/tools/dedupe-cli", "Dedupe-CLI"],
+      ["https://seankhenry.com/tools/gtm-agent-skills", "gtm-agent-skills"],
+      ["https://seankhenry.com/tools/gtm-mcp-server", "GTMMCPserver"],
+      ["https://seankhenry.com/tools/revops-plugin", "RevOpspluginforClaudeCode"],
+      ["https://seankhenry.com/tools/awesome-gtm-engineering", "awesome-gtm-engineering"],
+      ["https://seankhenry.com/tools/agent-guardrail-starter", "agent-guardrail-starter"],
+      ["https://seankhenry.com/tools/icp-account-scorer", "ICP-account-scorer"],
+      ["https://seankhenry.com/tools/reverse-funnel-calculator", "reverse-funnel-calculator"],
+      ["https://seankhenry.com/tools/pipeline-coverage-calculator", "pipeline-coverage-calculator"],
+    ]
+  );
+  // Every tool a gap can link to is in the table, and the scorecard itself is not.
   const sites = rows.map((row) => row.match(/\]\((https:\/\/seankhenry\.com\/tools\/[a-z-]+)\)/)[1]);
-  assert.deepEqual(sites.slice().sort(), Object.keys(TOOLS).map((id) => TOOLS[id].url).sort());
-  rows.forEach((row) => assert.match(row, /\[Source\]\(https:\/\/github\.com\/shenrydev\/[A-Za-z-]+\) \|$/));
+  Object.keys(TOOLS).forEach((id) => assert.ok(sites.includes(TOOLS[id].url), id));
+  assert.ok(!sites.includes("https://seankhenry.com/tools/gtm-systems-scorecard"));
   const links = [...readme.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map((m) => m[1]);
   links.forEach((url) => assert.match(url, /^https:\/\/(seankhenry\.com(\/tools\/[a-z-]+)?|github\.com\/shenrydev\/[A-Za-z-]+(\/actions\/workflows\/test\.yml(\/badge\.svg)?)?|shenrydev\.github\.io\/GTM-Systems-Scorecard\/)$/, url));
 });
@@ -738,6 +1004,28 @@ test("the README's example figures match a real run", () => {
   assert.ok(readme.includes(`| **Overall** | **${result.overall.percent}%** | **${result.overall.level.name}** |`));
   assert.ok(readme.includes(`It has ${result.gaps.length} gaps, ${result.overall.notSure} "Not sure" answers and ${result.strong.length} strong points.`));
   assert.ok(readme.includes(`${result.overall.available} points are available. It earns ${result.overall.points}, which is ${result.overall.percent}%.`));
+});
+
+test("the README's comparison example matches a real run of the earlier link it prints", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  const section = readme.slice(readme.indexOf("## Retake and compare"), readme.indexOf("## How it scores"));
+  const pasted = section.match(/```\r?\n(a=[0-3nx-]{30})\r?\n```/)[1];
+  assert.equal(pasted, EARLIER);
+  const now = Score.score(AREAS, QUESTIONS, EXAMPLE.answers);
+  const compared = Score.compare(Score.score(AREAS, QUESTIONS, Share.decodePasted(pasted, QUESTIONS.length)), now);
+  compared.areas.forEach((area) => {
+    assert.ok(section.includes(`| ${area.name} | ${area.before.percent}% | ${area.now.percent}% | ${Report.changeText(area.change)} |`), area.name);
+  });
+  assert.ok(section.includes(`| **Overall** | **${compared.overall.before.percent}%** | **${compared.overall.now.percent}%** | **${Report.changeText(compared.overall.change)}** |`));
+  assert.ok(
+    section.includes(
+      `${compared.up.length} questions moved up, ${compared.down.length} moved down, ${compared.closed.length} gaps were closed and ${compared.opened.length} is new. ${compared.notCompared} questions were not compared`
+    )
+  );
+  assert.ok(readme.includes(`the overall score up ${compared.overall.change} percentage points from ${compared.overall.before.percent}%`));
+  assert.equal(Report.CSV_SINCE_HEADERS.length, 5);
+  assert.ok(section.includes("the CSV gains five columns on the right"));
 });
 
 test("the README's weight counts and tool link count match the data file", () => {
