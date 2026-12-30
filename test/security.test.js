@@ -1520,7 +1520,8 @@ test("SECURITY.md gives the limits of the combined paste as the code has them", 
   assert.ok(security.includes(`There must be ${Score.MIN_PEOPLE} to ${Score.MAX_PEOPLE} lines that are not blank.`));
   assert.ok(security.includes(`one over ${Share.MAX_LABEL} characters`));
   assert.ok(security.includes("The three downloads always have the same three fixed file names."));
-  assert.ok(security.includes("`` \\| ` * _ [ ] ~ # @ ``"));
+  assert.ok(security.includes("`` \\| ` * _ [ ] ~ # ``"));
+  assert.ok(security.includes("an empty comment is put after `@`"));
 });
 
 test("the README's weight counts and tool link count match the data file", () => {
