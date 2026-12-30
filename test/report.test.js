@@ -249,6 +249,22 @@ test("a bare web address in a company name does not become a link", () => {
   assert.doesNotMatch(first, /www\.bad|https:\/\/|mailto:a/);
 });
 
+test("a company name cut at 80 characters never ends in half of a character", () => {
+  // An emoji is two code units. With 79 letters in front, the cut falls between them.
+  const emoji = String.fromCodePoint(0x1f680);
+  const cutName = Report.cleanCompany("A".repeat(79) + emoji + "tail");
+  assert.equal(cutName, "A".repeat(79));
+  assert.doesNotMatch(cutName, /[\ud800-\udbff]$/);
+  // An emoji that fits whole is kept whole.
+  assert.equal(Report.cleanCompany("A".repeat(78) + emoji + "tail"), "A".repeat(78) + emoji);
+  // No output carries a lone half: the summary title, the plan title and the CSV cell.
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const name = "A".repeat(79) + emoji + emoji;
+  assert.doesNotMatch(summary(EXAMPLE.answers, name).split("\n")[0], lone);
+  assert.doesNotMatch(plan(EXAMPLE.answers, name).split("\n")[0], lone);
+  assert.doesNotMatch(Report.buildCsvRows(result(EXAMPLE.answers), context(name))[1][0], lone);
+});
+
 test("a backslash in a company name is escaped first, so it cannot undo another escape", () => {
   assert.equal(Report.escapeMarkdown("\\*bold\\*"), "\\\\\\*bold\\\\\\*");
 });

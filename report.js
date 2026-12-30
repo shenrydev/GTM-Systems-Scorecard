@@ -24,11 +24,17 @@
   }
 
   // The company name as typed, with line breaks and control characters
-  // turned into spaces, trimmed and cut to a fixed length.
+  // turned into spaces, trimmed and cut to a fixed length without splitting
+  // a character in two.
   function cleanCompany(value) {
     var text = typeof value === "string" ? value : "";
     text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
-    return text.length > MAX_COMPANY ? text.slice(0, MAX_COMPANY).trim() : text;
+    if (text.length <= MAX_COMPANY) return text;
+    var kept = text.slice(0, MAX_COMPANY);
+    // The cut may fall inside a character made of two halves. Half of one is dropped.
+    var last = kept.charCodeAt(kept.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
+    return kept.trim();
   }
 
   // Makes one value safe to place in Markdown. Backslash goes first so the
