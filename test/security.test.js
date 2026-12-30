@@ -1406,7 +1406,7 @@ const readme = read("README.md");
 const Score = require("../score.js");
 const { AREAS } = require("../questions.js");
 
-test("the README lists the other twelve tools, gives no count of the series, and links only known places", () => {
+test("the README lists the other sixteen tools, gives no count of the series, and links only known places", () => {
   assert.match(readme, /This is one of a series of open source tools\./);
   const start = readme.indexOf("## More free GTM tools");
   const table = readme.slice(start, readme.indexOf("## Contributing"));
@@ -1428,8 +1428,13 @@ test("the README lists the other twelve tools, gives no count of the series, and
       ["https://seankhenry.com/tools/icp-account-scorer", "ICP-account-scorer"],
       ["https://seankhenry.com/tools/reverse-funnel-calculator", "reverse-funnel-calculator"],
       ["https://seankhenry.com/tools/pipeline-coverage-calculator", "pipeline-coverage-calculator"],
+      ["https://seankhenry.com/tools/account-research-brief", "account-research-brief"],
+      ["https://seankhenry.com/tools/call-transcript-to-crm-notes", "call-transcript-to-crm-notes"],
+      ["https://seankhenry.com/tools/sales-capacity-planner", "sales-capacity-planner"],
+      ["https://seankhenry.com/tools/cac-payback-ltv-calculator", "cac-payback-ltv-calculator"],
     ]
   );
+  assert.equal(rows.length, 16);
   // Every tool a gap can link to is in the table, and the scorecard itself is not.
   const sites = rows.map((row) => row.match(/\]\((https:\/\/seankhenry\.com\/tools\/[a-z-]+)\)/)[1]);
   Object.keys(TOOLS).forEach((id) => assert.ok(sites.includes(TOOLS[id].url), id));
@@ -1472,6 +1477,50 @@ test("the README's comparison example matches a real run of the earlier link it 
   assert.ok(readme.includes(`the overall score up ${compared.overall.change} percentage points from ${compared.overall.before.percent}%`));
   assert.equal(Report.CSV_SINCE_HEADERS.length, 5);
   assert.ok(section.includes("the CSV gains five columns on the right"));
+});
+
+test("the README's ranking rule, its example reason and its top three match the code", () => {
+  const Report = require("../report.js");
+  const section = readme.slice(readme.indexOf("## How gaps are ranked"), readme.indexOf("## The example"));
+  ["1. Lowest score first.", "2. Then the higher impact weight first.", "3. Then the gap in the area with the lower score first.", "4. Then the order of the questions in `questions.js`."].forEach((line) => assert.ok(section.includes(line), line));
+  const result = Score.score(AREAS, QUESTIONS, EXAMPLE.answers);
+  assert.ok(section.includes('"' + Report.rankReason(result.gaps[0]) + '"'));
+  assert.ok(section.includes('"' + Report.WHY_LABEL + '"'));
+  assert.deepEqual(result.topThree.map((gap) => gap.question.id), ["ai-written-rules", "ai-undo", "ai-approval"]);
+  result.topThree.forEach((gap) => assert.deepEqual([gap.points, gap.question.weight, gap.area.name, gap.area.percent], [0, 3, "AI and agent readiness", 20]));
+  assert.deepEqual([result.gaps[3].question.id, result.gaps[3].points, result.gaps[3].question.weight, result.gaps[3].area.percent], ["tools-sync-failures", 0, 3, 47]);
+  assert.ok(readme.includes("AI and agent readiness at 20%. Finding out that a sync has broken has the same score and weight in an area that scores 47%, so it is fourth."));
+});
+
+test("the README's combined example matches a real run of the three lines it prints", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  const section = readme.slice(readme.indexOf("## Combine several people's answers"), readme.indexOf("## How it scores"));
+  const pasted = section.match(/```\r?\n((?:[A-Za-z ]+ a=[0-3nx-]{30}\r?\n){3})```/)[1];
+  assert.deepEqual(pasted.trim().split(/\r?\n/), EXAMPLE.people.map((person) => person[0] + " " + person[1]));
+  const read = Share.decodeLines(pasted, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);
+  const team = Score.combine(AREAS, QUESTIONS, read.runs);
+  team.areas.forEach((area) => assert.ok(section.includes(`| ${area.name} | ${area.low}% | ${area.high}% | ${area.spread} |`), area.name));
+  assert.ok(section.includes(`| **Overall** | **${team.overall.low}%** | **${team.overall.high}%** | **${team.overall.spread}** |`));
+  const scores = team.people.map((person) => person.overall.percent + "%");
+  assert.ok(section.includes(`The three overall scores are ${scores[0]}, ${scores[1]} and ${scores[2]}, and the three people still disagree on ${team.disagreements.length} of the 30 questions and agree on ${team.agreed}.`));
+  const widest = team.disagreements[0];
+  assert.equal(widest.question.id, "routing-response-time");
+  assert.ok(section.includes(`where the answers run from ${widest.low} point to ${widest.high}.`));
+  assert.ok(section.includes(`Two to ${["", "", "two", "", "", "", "", "", "", "", "", "", "twelve"][Score.MAX_PEOPLE]} lines.`));
+  assert.ok(section.includes(`up to ${Share.MAX_LABEL} characters`));
+  assert.ok(readme.includes("paste two to twelve saved links"));
+  assert.equal(Report.TEAM_CSV_HEADERS[13], "People disagree");
+});
+
+test("SECURITY.md gives the limits of the combined paste as the code has them", () => {
+  const Share = require("../share.js");
+  const security = read("SECURITY.md");
+  assert.ok(security.includes(`Text longer than ${Share.MAX_LINES_TEXT} characters is refused unread.`));
+  assert.ok(security.includes(`There must be ${Score.MIN_PEOPLE} to ${Score.MAX_PEOPLE} lines that are not blank.`));
+  assert.ok(security.includes(`one over ${Share.MAX_LABEL} characters`));
+  assert.ok(security.includes("The three downloads always have the same three fixed file names."));
+  assert.ok(security.includes("`` \\| ` * _ [ ] ~ # @ ``"));
 });
 
 test("the README's weight counts and tool link count match the data file", () => {

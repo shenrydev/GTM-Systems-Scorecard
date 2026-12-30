@@ -21,15 +21,16 @@ The built-in example, a made-up company, compared with the earlier run from [Ret
 - **Not sure and Does not apply:** "Not sure" scores 0 and is counted on its own, because not knowing is itself a finding. "Does not apply" takes the question out of the math.
 - **A score for each area and overall:** points earned out of points available, as a whole percent, with one of four level names.
 - **A chart and a table:** the six area scores as bars, with marks where each level starts, and the same numbers in a table under it.
-- **Your gaps, in order:** every question answered at one of the two lowest levels, or "Not sure", ranked by a stated rule. The top three come first. Each gap shows the answer you picked, what good looks like, and a first step.
+- **Your gaps, in order:** every question answered at one of the two lowest levels, or "Not sure", ranked by a stated rule. The top three to fix first come first. Each gap shows the answer you picked, what good looks like, a first step, and why it ranks where it does.
 - **A free tool where one fits:** 11 of the 30 questions point to another free tool in this series that helps with that gap.
 - **What is already strong:** the questions answered at the top level.
 - **Works with partial answers:** results update as you answer, and say how many questions they are based on.
 - **Retake and compare:** paste the link from an earlier run and see the earlier overall and area scores beside today's, the change in each, which questions moved up, which moved down, which gaps were closed and which are new.
+- **Combine several people's answers:** paste two to twelve saved links, one on each line, and see how many people gave each answer to every question, which questions they disagree on and who said what, and the lowest and highest score in each area.
 - **Copy summary as Markdown:** the scores, the top three, the rest of the gaps and the strong points, for a doc, a ticket or a chat.
-- **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like and the first step. With an earlier run pasted in, each row also has the earlier answer and whether it moved.
+- **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like, the first step and why a gap ranks where it does. With an earlier run pasted in, each row also has the earlier answer and whether it moved.
 - **Download a 90 day plan as Markdown:** gaps 1 to 3 in days 1 to 30, gaps 4 to 6 in days 31 to 60, gaps 7 to 9 in days 61 to 90, and the rest listed after day 90.
-- **Print:** a report of the results without the questions. The example prints on two pages, or four with the earlier run beside it.
+- **Print:** a report of the results without the questions. The example prints on two pages, or four with the earlier run beside it. A combined set of three people adds three more.
 - **Copy link to these answers:** a link that opens the page with the same answers ticked. Save it, and it is also what you paste in next time to compare.
 - **Load an example and Clear answers:** try it with a made-up company's answers, then start again.
 - **Company name:** an optional field. The name appears in the summary, the plan, the CSV and the printed report, and nowhere else.
@@ -54,7 +55,7 @@ Answer the questions again a quarter later, then paste the link you saved into "
 - A question moved when both answers count and the points differ. "Not sure" counts as 0. A gap closed when it was a gap then and is at one of the two highest levels now. A question that was blank or marked "Does not apply" either time is not compared.
 - A change is the difference between two whole percents, in percentage points.
 - The same section is added to the Markdown summary and the printed report, and the CSV gains five columns on the right: the earlier area score, the earlier answer, its points, the change and the gap.
-- "Remove comparison" takes it all away again. So do "Clear answers" and "Load an example", so a fresh start is never compared with an old run. Paste the link again to compare.
+- "Remove comparison" takes it all away again. So do "Clear answers", "Load an example" and opening a share link in a page that is already open, so a fresh set of answers is never compared with an old run. Paste the link again to compare.
 - While a retake is part way through, the section says how many questions are answered so far, and an area with no answers yet reads "No score now".
 - The 90 day plan is not changed by a comparison.
 
@@ -75,6 +76,40 @@ a=0110n110021123211n0x201130n00-
 | **Overall** | **29%** | **39%** | **Up 10** |
 
 9 questions moved up, 2 moved down, 4 gaps were closed and 1 is new. 2 questions were not compared: one was blank last time, and one is marked "Does not apply".
+
+## Combine several people's answers
+
+Two people at the same company often answer differently, and the difference is worth a conversation. Ask each person to answer on their own and send you the link from "Copy link to these answers". Then paste the links into "Combine several people's answers" at the bottom of the page, one on each line, and press Combine.
+
+- Two to twelve lines. The whole link works, and so does just the part from `a=` on. A link saved before this feature existed works as it is.
+- To name a line, type the name first, then a space, then the link: `Ops lead a=...`. A name is optional and can be up to 40 characters. A line with no name is called Person 1, Person 2 and so on.
+- "Add the answers on this page" puts the answers ticked above on a new line, so you can be one of the people.
+- Every line is read by the same strict reader a shared link goes through. If one line is not a link from this scorecard, the whole paste is refused with the number of that line, and nothing on the page changes. Nothing is opened, stored or sent.
+- The page then shows each person's overall score, the lowest and highest score in each area with the range between them, the questions where people disagree with who gave which answer, and a table of all 30 questions with the count of each answer.
+- People disagree on a question when two or more of them answered it and they did not all give the same answer. "Not sure" and "Does not apply" each count as an answer. A blank does not.
+- Disagreements are listed by the widest gap in points first, then in question order. "Not sure" counts as 0 and "Does not apply" is left out of the gap.
+- "Copy combined summary as Markdown" and "Download combined answers as CSV" hand the same figures out. The summary has a disagreement table. The CSV has one row for each question, with a "People disagree" column and a column for each person's answer.
+- The combined set is separate from the answers on the page. "Clear answers" and "Load an example" leave it alone. "Remove combined answers" takes it away and empties the box.
+
+To try it, press "Load three made-up people". They are three people at the same made-up company, and the first is the example:
+
+```
+Ops lead a=12101310022123112n1x301120n102
+Sales lead a=12101330023123212n1x301n20n001
+Marketing lead a=2210031002212310211x30112nn103
+```
+
+| Area | Lowest | Highest | Range |
+|---|---|---|---|
+| CRM data quality | 33% | 33% | 0 |
+| Lead routing and speed to lead | 40% | 53% | 13 |
+| Pipeline and forecasting | 60% | 73% | 13 |
+| Reporting and attribution | 33% | 33% | 0 |
+| Tools and automation | 40% | 47% | 7 |
+| AI and agent readiness | 7% | 27% | 20 |
+| **Overall** | **39%** | **40%** | **1** |
+
+The three overall scores are 39%, 40% and 40%, and the three people still disagree on 11 of the 30 questions and agree on 19. The widest gap is on how long a new lead waits for a first response, where the answers run from 1 point to 3.
 
 ## How it scores
 
@@ -102,7 +137,10 @@ A gap is a question answered at level 0 or level 1, or "Not sure". Gaps are rank
 
 1. Lowest score first. "Not sure" counts as 0.
 2. Then the higher impact weight first.
-3. Then the order of the questions in `questions.js`.
+3. Then the gap in the area with the lower score first.
+4. Then the order of the questions in `questions.js`.
+
+The top three are headed "Top three to fix first". Every gap carries a "Why it ranks here" line built from those same three things and nothing else, such as "Answered at the lowest level, 0 of 3 points. Impact weight 3 of 3. Its area scores 20%." It says where a gap sits in the order. It does not say how much fixing it is worth or how long it takes. The line is on the page, in the Markdown summary and the 90 day plan, in the CSV, and in the printed report for the top three.
 
 Every question carries an impact weight of 1, 2 or 3 in `questions.js`:
 
@@ -112,7 +150,7 @@ Every question carries an impact weight of 1, 2 or 3 in `questions.js`:
 | 2 | It costs time or money every week. | 16 |
 | 1 | Worth fixing, but little else waits on it. | 3 |
 
-The weights are one person's judgment, not a measurement. They never change a score. They only break ties between gaps with the same score. Change them in `questions.js` if your business ranks things differently.
+The weights are one person's judgment, not a measurement. They never change a score. They only break ties between gaps with the same score. The area score is used the same way, only between gaps with the same score and the same weight. Change them in `questions.js` if your business ranks things differently.
 
 ## The example
 
@@ -128,7 +166,7 @@ The weights are one person's judgment, not a measurement. They never change a sc
 | AI and agent readiness | 20% | Ad hoc |
 | **Overall** | **39%** | **Ad hoc** |
 
-It has 19 gaps, 2 "Not sure" answers and 3 strong points. Its top three gaps are finding out that a sync between two systems has broken, a written rule for what an agent may change, and being able to undo a change an agent made.
+It has 19 gaps, 2 "Not sure" answers and 3 strong points. Its top three gaps are a written rule for what an agent may change, being able to undo a change an agent made, and a person approving what an agent does. All three are answered at 0 points with the top weight, in its lowest area, AI and agent readiness at 20%. Finding out that a sync has broken has the same score and weight in an area that scores 47%, so it is fourth.
 
 ## How to edit the questions
 
@@ -156,6 +194,7 @@ All of the content is in `questions.js`. You can change the wording without touc
 - `good` says what good looks like. `step` is one first step that fits in a week or two.
 - `weight` is 1, 2 or 3, as in the table above.
 - `tool` is optional. It is the id of one of the nine tools listed in `TOOLS` at the top of the file.
+- `EXAMPLE` at the bottom of the file holds the made-up company's answers and the three made-up people for the combined example.
 - The test suite expects six areas of five questions. If you fork the tool and want a different shape, change `test/questions.test.js` with it.
 - A shared link holds one character for each question, in order. Adding, removing or reordering questions makes links copied before the change stop opening.
 
@@ -170,12 +209,13 @@ Nothing you pick or type is sent anywhere, and the browser enforces that.
 - The answers in a link sit after the `#`, the part of an address a browser never sends to a server. When someone opens the link, the page reads the answers and removes them from the address.
 - The company name is never stored and is never part of a link.
 - A link pasted in to compare is read on the page and then cleared from its field. It is never opened, and the answers it held are gone when you close or reload the page.
+- Links pasted in to combine are read on the page and never opened. The answers and the names you typed beside them are kept only in the open page, and are gone when you remove them or close or reload the page.
 
 Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 
 ## Limits
 
-- It is self-reported. The score is only as accurate as the answers, and two people at the same company may answer differently. That difference is worth a conversation.
+- It is self-reported. The score is only as accurate as the answers, and two people at the same company may answer differently. That difference is worth a conversation, and "Combine several people's answers" shows where it is.
 - It is not a benchmark. There is no data about other companies in it, and a score says nothing about how you compare with anyone.
 - 30 questions cannot cover everything. Quoting, territory design, compensation, enablement, customer success and product data are not in it.
 - The questions assume a company with a CRM and inbound leads. Use "Does not apply" where a question does not fit.
@@ -186,6 +226,10 @@ Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 - The printed report shows the top three gaps in full. From the fourth gap on it prints the question and the first step only.
 - A comparison is between two sets of self-reported answers. If a different person answered last time, some of the change is the person, not the systems.
 - An earlier link only compares if it has the same 30 questions in the same order. A fork that added, removed or reordered questions cannot read links from before the change.
+- A combined set shows where people's answers differ. It does not say who is right, and a range between two people is not a measure of anything but their answers.
+- Names in a combined set are whatever you type. The page does not check who answered, and anyone can write a link with any answers in it.
+- Up to twelve people can be combined. The combined set is not part of the share link, the 90 day plan or the comparison with an earlier run.
+- The ranking uses the answer, the impact weight and the area score, in that order. It knows nothing about cost, effort or what a fix would be worth to you.
 - The page compares two runs, not a history. To keep a trend, save each run's link or CSV with its date.
 - Nothing is saved. Close or reload the page and the answers are gone, unless you copied a link or downloaded a file.
 
@@ -201,7 +245,7 @@ Needs Node 20 or newer. No install step.
 node --test
 ```
 
-There are 390 tests. They run on Linux and Windows on every push.
+There are 481 tests. They run on Linux and Windows on every push.
 
 ## Files
 
@@ -209,9 +253,9 @@ There are 390 tests. They run on Linux and Windows on every push.
 |---|---|
 | `index.html` | The page |
 | `questions.js` | The six areas, the 30 questions, the tools and the example. Content only |
-| `score.js` | The scoring rules, the levels, the gap ranking, the 90 day split and the comparison of two runs. No DOM |
-| `share.js` | Packs the answers into a link and reads them back, from the address or from pasted text, refusing anything malformed |
-| `report.js` | Builds the Markdown summary, the Since last time section, the 90 day plan and the CSV rows, and escapes every typed value |
+| `score.js` | The scoring rules, the levels, the gap ranking, the 90 day split, the comparison of two runs and the combining of several people's answers. No DOM |
+| `share.js` | Packs the answers into a link and reads them back, from the address, from pasted text or from several pasted lines, refusing anything malformed |
+| `report.js` | Builds the Markdown summary, the reason for each gap's rank, the Since last time section, the 90 day plan, the CSV rows, and the combined summary and CSV rows, and escapes every typed value |
 | `csv.js` | Writes CSV text and makes formula cells safe |
 | `chart.js` | Draws the area scores as plain SVG bars |
 | `app.js` | Builds the questions on the page and connects them to the scoring |
@@ -221,9 +265,10 @@ There are 390 tests. They run on Linux and Windows on every push.
 | `test/score.test.js` | Tests for the scoring, the levels and the ranking |
 | `test/share.test.js` | Tests for the link, with hostile input |
 | `test/compare.test.js` | Tests for the pasted link reader with hostile input, the comparison, and the Since last time text and CSV columns |
+| `test/team.test.js` | Tests for the reader of several pasted lines with hostile input, the combining, and the combined summary and CSV rows |
 | `test/report.test.js` | Tests for the Markdown summary and the plan |
 | `test/csv.test.js` | Tests for the CSV writer and the download's rows |
-| `test/security.test.js` | Tests that the security promises still hold, including a run of the page's scripts against hostile links, hostile pasted text and a hostile company name |
+| `test/security.test.js` | Tests that the security promises still hold, including a run of the page's scripts against hostile links, hostile pasted text, hostile names and a hostile company name |
 
 ## More free GTM tools
 
@@ -243,6 +288,10 @@ This is one of a series of open source tools. Each one is free, has no signup, a
 | [ICP Account Scorer](https://seankhenry.com/tools/icp-account-scorer) | Scores every account in a CSV from 0 to 100 against your ideal customer profile, with a tier and the reasons. Runs in the browser. | [Source](https://github.com/shenrydev/ICP-account-scorer) |
 | [Reverse Funnel Calculator](https://seankhenry.com/tools/reverse-funnel-calculator) | Works backwards from a revenue target to the deals, meetings and leads it takes, and the dates each must exist by. Runs in the browser. | [Source](https://github.com/shenrydev/reverse-funnel-calculator) |
 | [Pipeline Coverage Calculator](https://seankhenry.com/tools/pipeline-coverage-calculator) | Whether you have enough pipeline to hit the number, and how much more you need if not. Runs in the browser. | [Source](https://github.com/shenrydev/pipeline-coverage-calculator) |
+| [Account Research Brief](https://seankhenry.com/tools/account-research-brief) | Paste what you already have about one account and get a one-page brief with fixed sections, every signal quoted from your own text. Runs in the browser. | [Source](https://github.com/shenrydev/account-research-brief) |
+| [Call Transcript to CRM Notes](https://seankhenry.com/tools/call-transcript-to-crm-notes) | Paste one sales call transcript and get CRM-ready notes with fixed sections, every next step quoted from the transcript. Runs in the browser. | [Source](https://github.com/shenrydev/call-transcript-to-crm-notes) |
+| [Sales Capacity Planner](https://seankhenry.com/tools/sales-capacity-planner) | How many reps you need, hired by when, to hit the number, from your own quota, ramp, attrition and hiring plan. Runs in the browser. | [Source](https://github.com/shenrydev/sales-capacity-planner) |
+| [CAC Payback and LTV Calculator](https://seankhenry.com/tools/cac-payback-ltv-calculator) | What a customer costs to win, how long it takes to earn that back, and what a customer is worth, with the definition used shown. Runs in the browser. | [Source](https://github.com/shenrydev/cac-payback-ltv-calculator) |
 
 ## Contributing
 
