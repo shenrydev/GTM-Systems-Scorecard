@@ -577,6 +577,29 @@ test("the example fills the page with the figures the scoring tests expect", () 
   assert.equal(page.get("company").value, EXAMPLE.company);
 });
 
+test("every gap on the page says why it ranks where it does, and the rule is stated above the list", () => {
+  const page = openPage();
+  page.click("load-example");
+  assert.equal(
+    page.get("gaps-rule").textContent,
+    "19 gaps. Ranked by lowest score first (Not sure counts as 0), then by the impact weight of the question, then by the lower area score, then by the order of the questions."
+  );
+  const top = page.get("top-three").children;
+  assert.match(top[0].textContent, /^Is there a written rule for what an AI agent or an automation may read and change\? AI and agent readiness/);
+  assert.match(top[0].textContent, /Why it ranks here: Answered at the lowest level, 0 of 3 points\. Impact weight 3 of 3\. Its area scores 20%\./);
+  assert.match(top[1].textContent, /Why it ranks here: Answered Not sure, which counts as 0 of 3 points\. Impact weight 3 of 3\. Its area scores 20%\./);
+  const all = top.concat(page.get("rest").children);
+  assert.equal(all.length, 19);
+  all.forEach((item) => assert.equal(item.textContent.match(/Why it ranks here: Answered /g).length, 1));
+  // Past the top three the reason is one of the lines the printed report leaves out.
+  top.forEach((item) => assert.equal(item.children.filter((line) => line.className === "gap-why").length, 1));
+  page.get("rest").children.forEach((item) => assert.equal(item.children.filter((line) => line.className === "gap-why gap-detail").length, 1));
+  assert.match(read("style.css"), /\.gap-detail,\s*\.gaps-rest \.gap-tool \{\s*display: none;/);
+  // The reason moves with the answers: one more point in the area changes its score.
+  page.pick("ai-data-readiness", 2);
+  assert.match(page.get("top-three").children[0].textContent, /Its area scores 27%\./);
+});
+
 test("answering one question at a time updates the score and never touches the address", () => {
   const page = openPage();
   page.pick("crm-duplicates", 3);
@@ -907,7 +930,7 @@ test("a share link opened in a page that is already open drops the earlier run a
   assert.equal(page.copied[0].split("\n")[0], "## GTM Systems Scorecard");
   assert.ok(!page.copied[0].includes("Since last time"));
   page.click("save-csv");
-  assert.ok(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool"));
+  assert.ok(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool,Why it ranks here"));
   // The link can be compared afresh.
   pasteAndCompare(page, EARLIER);
   assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 100%, Engineered now\. Up 71 percentage points\.$/);
@@ -956,9 +979,9 @@ test("Remove comparison takes the section away and the downloads go back to what
   assert.match(page.copied[1], /\n### Since last time\n\nCompared with an earlier set of answers, pasted in as a link\.\n\n- \*\*Overall score:\*\* 29%, Ad hoc last time\. 39%, Ad hoc now\. Up 10 percentage points\.\n/);
   const lines = page.downloads[1].text.split("\r\n");
   assert.equal(lines.length, 31);
-  assert.ok(lines[0].endsWith(",Free tool,Area score % last time,Answer last time,Points last time,Change since last time,Gap since last time"));
+  assert.ok(lines[0].endsWith(",Free tool,Why it ranks here,Area score % last time,Answer last time,Points last time,Change since last time,Gap since last time"));
   assert.ok(lines[1].endsWith(",13,Nobody checks for duplicates.,0,Up,"));
-  assert.equal(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool"), true);
+  assert.equal(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool,Why it ranks here"), true);
   assert.deepEqual(page.downloads.map((file) => file.name), Array(3).fill("gtm-systems-scorecard-results.csv"));
 });
 

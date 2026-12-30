@@ -60,7 +60,7 @@ test("the download has a header row and one row for each question", () => {
   const rows = rowsFor(EXAMPLE.answers, EXAMPLE.company);
   assert.equal(rows.length, 31);
   assert.deepEqual(rows[0], Report.CSV_HEADERS);
-  rows.forEach((row) => assert.equal(row.length, 13));
+  rows.forEach((row) => assert.equal(row.length, 14));
 });
 
 test("the download's columns are fixed", () => {
@@ -78,6 +78,7 @@ test("the download's columns are fixed", () => {
     "What good looks like",
     "First step",
     "Free tool",
+    "Why it ranks here",
   ]);
 });
 
@@ -94,13 +95,13 @@ test("a row holds the area score, the answer in words, the points and the gap ra
     0,
     3,
     3,
-    1,
+    4,
   ]);
 });
 
 test("a Not sure row scores 0 out of 3 and has a gap rank", () => {
   const row = rowsFor(EXAMPLE.answers, "")[1 + QUESTIONS.findIndex((question) => question.id === "ai-undo")];
-  assert.deepEqual(row.slice(5, 10), ["Not sure", 0, 3, 3, 3]);
+  assert.deepEqual(row.slice(5, 10), ["Not sure", 0, 3, 3, 2]);
 });
 
 test("a Does not apply row has no points and no gap rank", () => {
@@ -123,6 +124,20 @@ test("the free tool column holds the tool's address or nothing", () => {
   QUESTIONS.forEach((question, index) => {
     assert.equal(rows[index + 1][12], question.tool ? TOOLS[question.tool].url : "");
   });
+});
+
+test("a gap's row ends with the reason for its rank, and a row that is not a gap has none", () => {
+  const rows = rowsFor(EXAMPLE.answers, "");
+  const at = (id) => rows[1 + QUESTIONS.findIndex((question) => question.id === id)];
+  assert.equal(Report.CSV_HEADERS.indexOf("Why it ranks here"), 13);
+  assert.equal(at("ai-written-rules")[13], "Answered at the lowest level, 0 of 3 points. Impact weight 3 of 3. Its area scores 20%.");
+  assert.equal(at("ai-undo")[13], "Answered Not sure, which counts as 0 of 3 points. Impact weight 3 of 3. Its area scores 20%.");
+  assert.equal(at("crm-stale-records")[13], "Answered at the second lowest level, 1 of 3 points. Impact weight 1 of 3. Its area scores 33%.");
+  assert.equal(at("tools-inventory")[13], "");
+  assert.equal(at("reporting-partner-payouts")[13], "");
+  rowsFor([], "").slice(1).forEach((row) => assert.equal(row[13], ""));
+  // A reason is there exactly when a rank is.
+  rows.slice(1).forEach((row) => assert.equal(row[13] === "", row[9] === ""));
 });
 
 test("the gap ranks in the download are 1 to 19 for the example, each used once", () => {
@@ -155,7 +170,7 @@ test("no cell of the example file starts a formula once written", () => {
   rows.forEach((row) => row.forEach((cell) => assert.doesNotMatch(Csv.safeCell(cell), /^[=+\-@\t\r]/)));
 });
 
-test("the written example file parses back to 31 lines of 13 cells", () => {
+test("the written example file parses back to 31 lines of 14 cells", () => {
   const text = Csv.serialize(rowsFor(EXAMPLE.answers, EXAMPLE.company));
   const lines = text.split("\r\n");
   assert.equal(lines.length, 31);
@@ -167,6 +182,6 @@ test("the written example file parses back to 31 lines of 13 cells", () => {
       if (char === '"') quoted = !quoted;
       else if (char === "," && !quoted) cells++;
     }
-    assert.equal(cells, 13);
+    assert.equal(cells, 14);
   });
 });

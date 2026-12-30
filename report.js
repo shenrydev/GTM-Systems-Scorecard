@@ -11,7 +11,8 @@
   var DISCLAIMER =
     "This is a self-assessment built from the answers given. It is not a benchmark against other companies.";
   var RANK_RULE =
-    "Ranked by lowest score first (Not sure counts as 0), then by the impact weight of the question, then by the order of the questions.";
+    "Ranked by lowest score first (Not sure counts as 0), then by the impact weight of the question, then by the lower area score, then by the order of the questions.";
+  var WHY_LABEL = "Why it ranks here";
   var NOT_SURE_NOTE = "Not knowing is itself a finding. Finding out is the first step for each of these.";
 
   // Cuts text to a limit without splitting a character in two.
@@ -71,6 +72,21 @@
     return question.tool && tools && Object.prototype.hasOwnProperty.call(tools, question.tool) ? tools[question.tool] : null;
   }
 
+  // Why a gap sits where it does: the three things the ranking rule looks at,
+  // in the order it looks at them. Every part is a number the scoring worked
+  // out or a fixed word. Nothing here is a measure of effect or effort.
+  function rankReason(gap) {
+    var answer = gap.notSure
+      ? "Answered Not sure, which counts as 0 of 3 points."
+      : gap.points === 0
+        ? "Answered at the lowest level, 0 of 3 points."
+        : "Answered at the second lowest level, 1 of 3 points.";
+    var text = answer + " Impact weight " + gap.question.weight + " of 3.";
+    var percent = gap.area ? gap.area.percent : null;
+    if (typeof percent === "number" && isFinite(percent)) text += " Its area scores " + percent + "%.";
+    return text;
+  }
+
   // One gap written out in full, as a numbered item with its details under it.
   function gapLines(gap, tools, answerText) {
     var lines = [
@@ -78,6 +94,7 @@
       "   - Now: " + esc(answerText(gap.question, gap.answer)),
       "   - What good looks like: " + esc(gap.question.good),
       "   - First step: " + esc(gap.question.step),
+      "   - " + WHY_LABEL + ": " + esc(rankReason(gap)),
     ];
     var tool = toolFor(gap.question, tools);
     // The tool's name and address come from the data file, never from input.
@@ -258,6 +275,7 @@
     "What good looks like",
     "First step",
     "Free tool",
+    "Why it ranks here",
   ];
 
   // The columns added to the right when an earlier run is being compared.
@@ -276,14 +294,17 @@
   }
 
   // One row for each question, under one header row. Numbers stay numbers.
-  // csv.js makes every text cell safe before it is written. With an earlier
+  // csv.js makes every text cell safe before it is written. A gap's row ends
+  // with the reason for its rank. With an earlier
   // run to compare, five more columns go on the right of every row.
   function buildCsvRows(result, context) {
     var comparison = context.comparison || null;
     var company = cleanCompany(context.company);
     var rankOf = {};
+    var reasonOf = {};
     result.gaps.forEach(function (gap) {
       rankOf[gap.index] = gap.rank;
+      reasonOf[gap.index] = rankReason(gap);
     });
     var rows = [comparison ? CSV_HEADERS.concat(CSV_SINCE_HEADERS) : CSV_HEADERS];
     result.items.forEach(function (item, position) {
@@ -303,6 +324,7 @@
         item.question.good,
         item.question.step,
         tool ? tool.url : "",
+        reasonOf[item.index] === undefined ? "" : reasonOf[item.index],
       ];
       if (comparison) {
         var entry = comparison.items[position];
@@ -328,6 +350,8 @@
     DISCLAIMER: DISCLAIMER,
     RANK_RULE: RANK_RULE,
     NOT_SURE_NOTE: NOT_SURE_NOTE,
+    WHY_LABEL: WHY_LABEL,
+    rankReason: rankReason,
     CSV_HEADERS: CSV_HEADERS,
     CSV_SINCE_HEADERS: CSV_SINCE_HEADERS,
     SINCE_TITLE: SINCE_TITLE,

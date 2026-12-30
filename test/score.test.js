@@ -258,9 +258,31 @@ test("within one score, the higher impact weight comes first", () => {
   assert.deepEqual(result.gaps.map((gap) => gap.question.id), ["a2", "b2", "a3", "b1", "a1"]);
 });
 
-test("within one score and one weight, the order of the questions decides", () => {
+test("within one score, one weight and one area score, the order of the questions decides", () => {
   const result = small([null, 1, null, null, 1]);
   assert.deepEqual(result.gaps.map((gap) => gap.question.id), ["a2", "b2"]);
+});
+
+test("within one score and one weight, the gap in the area with the lower score comes first", () => {
+  // a2 and b2 both have weight 3 and both score 1. Area A is 1 of 3, 33%. Area B is 4 of 6, 67%.
+  const lowA = small([null, 1, null, 3, 1]);
+  assert.deepEqual(lowA.areas.map((area) => area.percent), [33, 67]);
+  assert.deepEqual(lowA.gaps.map((gap) => gap.question.id), ["a2", "b2"]);
+  // Turned round, area B is the lower one, so b2 goes ahead of a2 against the question order.
+  const lowB = small([3, 1, null, null, 1]);
+  assert.deepEqual(lowB.areas.map((area) => area.percent), [67, 33]);
+  assert.deepEqual(lowB.gaps.map((gap) => gap.question.id), ["b2", "a2"]);
+});
+
+test("the area score only breaks a tie: it never beats the answer's score or the weight", () => {
+  // b1 scores 0 in the stronger area and still leads a2, which scores 1 in the weaker one.
+  const byScore = small([null, 1, null, 0, 3]);
+  assert.deepEqual(byScore.areas.map((area) => area.percent), [33, 50]);
+  assert.deepEqual(byScore.gaps.map((gap) => gap.question.id), ["b1", "a2"]);
+  // b2 has weight 3 in the stronger area and still leads a3, which has weight 2 in the weaker one.
+  const byWeight = small([null, null, 1, 3, 1]);
+  assert.deepEqual(byWeight.areas.map((area) => area.percent), [33, 67]);
+  assert.deepEqual(byWeight.gaps.map((gap) => gap.question.id), ["b2", "a3"]);
 });
 
 test("Not sure ranks with level 0, ahead of level 1", () => {
@@ -346,10 +368,23 @@ test("the example's six area scores", () => {
   );
 });
 
-test("the example has 19 gaps, and its top three are the sync failures, the written rule and the undo", () => {
+test("the example has 19 gaps, and its top three are the written rule, the undo and the approval, all in its lowest area", () => {
   const result = run(EXAMPLE.answers);
   assert.equal(result.gaps.length, 19);
-  assert.deepEqual(result.topThree.map((gap) => gap.question.id), ["tools-sync-failures", "ai-written-rules", "ai-undo"]);
+  assert.deepEqual(result.topThree.map((gap) => gap.question.id), ["ai-written-rules", "ai-undo", "ai-approval"]);
+  // The sync failures gap has the same score and weight, in an area that scores higher, so it is fourth.
+  assert.equal(result.gaps[3].question.id, "tools-sync-failures");
+  assert.deepEqual(result.gaps.slice(0, 4).map((gap) => [gap.points, gap.question.weight, gap.area.percent]), [[0, 3, 20], [0, 3, 20], [0, 3, 20], [0, 3, 47]]);
+});
+
+test("the example's gaps are in the order the rule gives: score, then weight, then area score, then question order", () => {
+  const gaps = run(EXAMPLE.answers).gaps;
+  for (let i = 1; i < gaps.length; i++) {
+    const a = gaps[i - 1];
+    const b = gaps[i];
+    const order = a.points - b.points || b.question.weight - a.question.weight || a.area.percent - b.area.percent || a.index - b.index;
+    assert.ok(order < 0, `${a.question.id} before ${b.question.id}`);
+  }
 });
 
 test("the example has three strong points", () => {

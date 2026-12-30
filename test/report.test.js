@@ -79,10 +79,11 @@ test("the example's top three are written out in full, in rank order", () => {
   const top = section(example, "Top three to fix first");
   const heads = top.split("\n").filter((line) => /^\d+\. /.test(line));
   assert.deepEqual(heads, [
-    "1. **How do you find out that a sync between two systems has broken?** (Tools and automation)",
-    "2. **Is there a written rule for what an AI agent or an automation may read and change?** (AI and agent readiness)",
-    "3. **Can a change made by an agent or a bulk automation be undone?** (AI and agent readiness)",
+    "1. **Is there a written rule for what an AI agent or an automation may read and change?** (AI and agent readiness)",
+    "2. **Can a change made by an agent or a bulk automation be undone?** (AI and agent readiness)",
+    "3. **Does a person approve what an agent does before it reaches a customer or changes a deal?** (AI and agent readiness)",
   ]);
+  assert.equal(top.match(/ {3}- Why it ranks here: /g).length, 3);
   assert.equal(top.match(/ {3}- Now: /g).length, 3);
   assert.equal(top.match(/ {3}- What good looks like: /g).length, 3);
   assert.equal(top.match(/ {3}- First step: /g).length, 3);
@@ -90,14 +91,47 @@ test("the example's top three are written out in full, in rank order", () => {
 
 test("a top gap shows the answer that was picked", () => {
   const top = section(example, "Top three to fix first");
-  assert.match(top, /- Now: A rep complains that something is missing\./);
+  assert.match(top, /- Now: There is no rule\./);
   assert.match(top, /- Now: Not sure\n/);
 });
 
 test("a gap with a free tool links it, and a gap without one has no link", () => {
   const top = section(example, "Top three to fix first");
-  assert.equal(top.match(/- Free tool: \[Agent Guardrail Starter\]\(https:\/\/seankhenry\.com\/tools\/agent-guardrail-starter\)/g).length, 2);
-  assert.equal(top.match(/Free tool/g).length, 2);
+  assert.equal(top.match(/- Free tool: \[Agent Guardrail Starter\]\(https:\/\/seankhenry\.com\/tools\/agent-guardrail-starter\)/g).length, 3);
+  assert.equal(top.match(/Free tool/g).length, 3);
+  const none = summary(QUESTIONS.map((question) => (question.id === "tools-sync-failures" ? 0 : null)), "");
+  assert.match(none, /1\. \*\*How do you find out that a sync between two systems has broken\?\*\*/);
+  assert.doesNotMatch(none, /Free tool/);
+});
+
+test("each of the top three says why it ranks where it does, from the answer, the weight and the area score", () => {
+  const why = section(example, "Top three to fix first").split("\n").filter((line) => line.startsWith("   - Why it ranks here: "));
+  assert.deepEqual(why, [
+    "   - Why it ranks here: Answered at the lowest level, 0 of 3 points. Impact weight 3 of 3. Its area scores 20%.",
+    "   - Why it ranks here: Answered Not sure, which counts as 0 of 3 points. Impact weight 3 of 3. Its area scores 20%.",
+    "   - Why it ranks here: Answered at the lowest level, 0 of 3 points. Impact weight 3 of 3. Its area scores 20%.",
+  ]);
+});
+
+test("the reason for a rank is built from the scoring's own numbers and claims nothing else", () => {
+  const scored = result(EXAMPLE.answers);
+  scored.gaps.forEach((gap) => {
+    const reason = Report.rankReason(gap);
+    assert.match(reason, /^Answered (at the lowest level, 0|Not sure, which counts as 0|at the second lowest level, 1) of 3 points\. Impact weight [123] of 3\. Its area scores \d{1,3}%\.$/);
+    assert.ok(reason.includes("Impact weight " + gap.question.weight + " of 3."));
+    assert.ok(reason.includes("Its area scores " + gap.area.percent + "%."));
+    assert.equal(/Not sure/.test(reason), gap.notSure);
+    // No size of effect, no money, no time and no comparison with anyone else.
+    assert.doesNotMatch(reason, /revenue|faster|slower|save|cost|\$|hours|days|average|benchmark|typical|industry|x more|times/i);
+  });
+  // A gap handed over without its area still gets the first two parts.
+  assert.equal(Report.rankReason({ notSure: false, points: 1, question: { weight: 2 } }), "Answered at the second lowest level, 1 of 3 points. Impact weight 2 of 3.");
+});
+
+test("every gap in the plan's three blocks says why it ranks where it does", () => {
+  ["Days 1 to 30", "Days 31 to 60", "Days 61 to 90"].forEach((name) => {
+    assert.equal(section(examplePlan, name).match(/ {3}- Why it ranks here: Answered /g).length, 3);
+  });
 });
 
 test("the rest of the example's gaps run from 4 to 19 with a first step each", () => {
@@ -110,7 +144,7 @@ test("the rest of the example's gaps run from 4 to 19 with a first step each", (
 });
 
 test("the summary states the ranking rule when there are gaps", () => {
-  assert.match(example, /Ranked by lowest score first \(Not sure counts as 0\), then by the impact weight of the question, then by the order of the questions\./);
+  assert.match(example, /Ranked by lowest score first \(Not sure counts as 0\), then by the impact weight of the question, then by the lower area score, then by the order of the questions\./);
   assert.doesNotMatch(summary(all(3), ""), /Ranked by/);
 });
 

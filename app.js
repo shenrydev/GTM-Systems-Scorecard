@@ -148,6 +148,7 @@
     line("gap-now" + (full ? "" : " gap-detail"), "Now", Score.answerText(gap.question, gap.answer));
     line("gap-good" + (full ? "" : " gap-detail"), "What good looks like", gap.question.good);
     line("gap-step", "First step", gap.question.step);
+    line("gap-why" + (full ? "" : " gap-detail"), Report.WHY_LABEL, Report.rankReason(gap));
 
     var tool = gap.question.tool && Object.prototype.hasOwnProperty.call(TOOLS, gap.question.tool) ? TOOLS[gap.question.tool] : null;
     if (tool) {

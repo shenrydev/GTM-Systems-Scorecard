@@ -92,14 +92,16 @@
   // The ranking rule, in order:
   //   1. Lowest score first. "Not sure" counts as 0.
   //   2. Then the higher impact weight first.
-  //   3. Then the order of the questions in the data file.
+  //   3. Then the gap in the area with the lower score first.
+  //   4. Then the order of the questions in the data file.
+  // A gap's answer always counts, so its area always has a score.
   function rankGaps(items) {
     return items
       .filter(function (item) {
         return isGap(item.answer);
       })
       .sort(function (a, b) {
-        return a.points - b.points || b.question.weight - a.question.weight || a.index - b.index;
+        return a.points - b.points || b.question.weight - a.question.weight || a.area.percent - b.area.percent || a.index - b.index;
       })
       .map(function (item, position) {
         return {

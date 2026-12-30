@@ -363,12 +363,12 @@ const rows = Report.buildCsvRows(result(EXAMPLE.answers), context(example, EXAMP
 const plainRows = Report.buildCsvRows(result(EXAMPLE.answers), context(null, EXAMPLE.company));
 const row = (id) => rows[QUESTIONS.findIndex((question) => question.id === id) + 1];
 
-test("without an earlier run the CSV has its 13 columns, as before", () => {
-  plainRows.forEach((cells) => assert.equal(cells.length, 13));
+test("without an earlier run the CSV has its 14 columns", () => {
+  plainRows.forEach((cells) => assert.equal(cells.length, 14));
   assert.deepEqual(plainRows[0], Report.CSV_HEADERS);
 });
 
-test("with an earlier run the CSV gains five columns on the right and the first 13 stay the same", () => {
+test("with an earlier run the CSV gains five columns on the right and the first 14 stay the same", () => {
   assert.deepEqual(Report.CSV_SINCE_HEADERS, [
     "Area score % last time",
     "Answer last time",
@@ -378,34 +378,34 @@ test("with an earlier run the CSV gains five columns on the right and the first 
   ]);
   assert.equal(rows.length, 31);
   rows.forEach((cells, index) => {
-    assert.equal(cells.length, 18);
-    assert.deepEqual(cells.slice(0, 13), plainRows[index]);
+    assert.equal(cells.length, 19);
+    assert.deepEqual(cells.slice(0, 14), plainRows[index]);
   });
-  assert.deepEqual(rows[0].slice(13), Report.CSV_SINCE_HEADERS);
+  assert.deepEqual(rows[0].slice(14), Report.CSV_SINCE_HEADERS);
 });
 
 test("a CSV row holds the earlier area score, the earlier answer in words, its points and the change", () => {
-  assert.deepEqual(row("crm-duplicates").slice(13), [13, "Nobody checks for duplicates.", 0, "Up", ""]);
-  assert.deepEqual(row("crm-required-fields").slice(13), [13, "A few fields are required, and people type filler to get past them.", 1, "Up", "Closed"]);
-  assert.deepEqual(row("pipeline-handoff").slice(13), [60, "A handoff record with standard fields is filled in for every won deal.", 2, "Down", "New"]);
-  assert.deepEqual(row("crm-ownership").slice(13, 18).slice(2), [1, "Same", ""]);
-  assert.deepEqual(row("crm-stale-records").slice(13), [13, "Not sure", 0, "Up", ""]);
-  assert.deepEqual(row("reporting-partner-payouts").slice(13), [17, "Does not apply", "", "Not compared", ""]);
-  assert.deepEqual(row("ai-written-jobs").slice(13), [0, "Not answered", "", "Not compared", ""]);
+  assert.deepEqual(row("crm-duplicates").slice(14), [13, "Nobody checks for duplicates.", 0, "Up", ""]);
+  assert.deepEqual(row("crm-required-fields").slice(14), [13, "A few fields are required, and people type filler to get past them.", 1, "Up", "Closed"]);
+  assert.deepEqual(row("pipeline-handoff").slice(14), [60, "A handoff record with standard fields is filled in for every won deal.", 2, "Down", "New"]);
+  assert.deepEqual(row("crm-ownership").slice(14, 19).slice(2), [1, "Same", ""]);
+  assert.deepEqual(row("crm-stale-records").slice(14), [13, "Not sure", 0, "Up", ""]);
+  assert.deepEqual(row("reporting-partner-payouts").slice(14), [17, "Does not apply", "", "Not compared", ""]);
+  assert.deepEqual(row("ai-written-jobs").slice(14), [0, "Not answered", "", "Not compared", ""]);
 });
 
 test("the CSV's change column adds up to the same counts as the page", () => {
   const count = (column, word) => rows.slice(1).filter((cells) => cells[column] === word).length;
-  assert.deepEqual([count(16, "Up"), count(16, "Down"), count(16, "Same"), count(16, "Not compared")], [9, 2, 17, 2]);
-  assert.deepEqual([count(17, "Closed"), count(17, "New"), count(17, "")], [4, 1, 25]);
+  assert.deepEqual([count(17, "Up"), count(17, "Down"), count(17, "Same"), count(17, "Not compared")], [9, 2, 17, 2]);
+  assert.deepEqual([count(18, "Closed"), count(18, "New"), count(18, "")], [4, 1, 25]);
 });
 
 test("an earlier area with no score leaves its cell empty, not 0", () => {
   const blank = Report.buildCsvRows(result(all(2)), context(compare(all(null), all(2))));
-  blank.slice(1).forEach((cells) => assert.deepEqual(cells.slice(13), ["", "Not answered", "", "Not compared", ""]));
+  blank.slice(1).forEach((cells) => assert.deepEqual(cells.slice(14), ["", "Not answered", "", "Not compared", ""]));
 });
 
-test("no cell of the compared example file starts a formula once written, and it parses back to 31 lines of 18 cells", () => {
+test("no cell of the compared example file starts a formula once written, and it parses back to 31 lines of 19 cells", () => {
   const text = Csv.serialize(rows);
   const lines = text.split("\r\n");
   assert.equal(lines.length, 31);
@@ -418,7 +418,7 @@ test("no cell of the compared example file starts a formula once written, and it
       if (char === '"') quoted = !quoted;
       else if (char === "," && !quoted) cells++;
     }
-    assert.equal(cells, 18);
+    assert.equal(cells, 19);
   });
 });
 
