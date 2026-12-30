@@ -884,9 +884,54 @@ test("an old link still opens, and can then be compared with a link pasted in", 
   assert.deepEqual(page.answers(), EXAMPLE.answers);
   pasteAndCompare(page, "#" + EARLIER);
   assert.match(page.get("since-overall").textContent, /Up 10 percentage points\.$/);
-  // A link opened in the address replaces the current answers, not the earlier run.
+});
+
+test("a share link opened in a page that is already open drops the earlier run and the example's name", () => {
+  const page = openPage();
+  page.click("load-example");
+  pasteAndCompare(page, EARLIER);
+  assert.equal(page.get("since").hidden, false);
+  assert.equal(page.get("company").value, EXAMPLE.company);
   page.openLink("#a=" + "3".repeat(30));
+  assert.deepEqual(page.answers(), QUESTIONS.map(() => 3));
+  // The earlier run belonged to the answers that were here before, so it goes.
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("compare-clear").hidden, true);
+  assert.equal(page.get("since-rows").children.length, 0);
+  assert.equal(page.get("compare-status").textContent, "Comparison removed.");
+  assert.equal(page.get("start-status").textContent, "Answers loaded from the link. The comparison was removed.");
+  // So does the made-up company's name, which is not the name of whoever sent the link.
+  assert.equal(page.get("company").value, "");
+  assert.equal(page.get("print-company").textContent, "");
+  page.click("copy-summary");
+  assert.equal(page.copied[0].split("\n")[0], "## GTM Systems Scorecard");
+  assert.ok(!page.copied[0].includes("Since last time"));
+  page.click("save-csv");
+  assert.ok(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool"));
+  // The link can be compared afresh.
+  pasteAndCompare(page, EARLIER);
   assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 100%, Engineered now\. Up 71 percentage points\.$/);
+});
+
+test("a share link opened in an open page keeps a company name that was typed, and a link that is not one changes nothing", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.get("company").value = "Typed Co";
+  page.get("company").fire("input");
+  pasteAndCompare(page, EARLIER);
+  // A fragment that is not a set of answers leaves the comparison and the name alone.
+  page.openLink("#results");
+  assert.equal(page.get("since").hidden, false);
+  assert.equal(page.get("company").value, "Typed Co");
+  page.openLink("#a=" + "2".repeat(30));
+  assert.equal(page.get("since").hidden, true);
+  assert.equal(page.get("company").value, "Typed Co");
+  assert.equal(page.get("print-company").textContent, "Typed Co");
+  // With no earlier run to drop, the message is the plain one.
+  const fresh = openPage();
+  fresh.openLink("#a=" + "2".repeat(30));
+  assert.equal(fresh.get("start-status").textContent, "Answers loaded from the link.");
+  assert.equal(openPage("#a=" + "2".repeat(30)).get("start-status").textContent, "Answers loaded from the link.");
 });
 
 test("Remove comparison takes the section away and the downloads go back to what they were", () => {

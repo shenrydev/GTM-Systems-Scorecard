@@ -29,6 +29,8 @@
   // are gone on reload.
   var earlier = null;
   var lastComparison = null;
+  // Whether the last share link that was opened took an earlier run away.
+  var linkDropped = false;
 
   function byId(id) {
     return document.getElementById(id);
@@ -398,10 +400,14 @@
   }
 
   // Ticks the answers from a shared link, then removes them from the address.
-  // A fragment that is not a well formed set of answers is left alone and ignored.
+  // A fragment that is not a well formed set of answers is left alone and
+  // ignored. The link's answers replace whatever was on the page, so an
+  // earlier run being compared and the example's name go with them.
   function readHash() {
     var answers = Share.decode(location.hash, QUESTIONS.length);
     if (answers === null) return false;
+    linkDropped = dropEarlier();
+    dropExampleName();
     applyAnswers(answers);
     try {
       history.replaceState(null, "", location.href.split("#")[0]);
@@ -451,7 +457,7 @@
   window.addEventListener("hashchange", function () {
     if (readHash()) {
       render();
-      setStatus("start-status", "Answers loaded from the link.");
+      setStatus("start-status", "Answers loaded from the link." + (linkDropped ? " The comparison was removed." : ""));
     }
   });
 
@@ -473,6 +479,14 @@
     return true;
   }
 
+  // Takes the made-up company's name away. A name someone typed is kept.
+  function dropExampleName() {
+    if (byId("company").value === Data.EXAMPLE.company) {
+      byId("company").value = "";
+      byId("print-company").textContent = "";
+    }
+  }
+
   byId("load-example").addEventListener("click", function () {
     var dropped = dropEarlier();
     applyAnswers(Data.EXAMPLE.answers);
@@ -486,10 +500,7 @@
   byId("clear").addEventListener("click", function () {
     var dropped = dropEarlier();
     applyAnswers([]);
-    if (byId("company").value === Data.EXAMPLE.company) {
-      byId("company").value = "";
-      byId("print-company").textContent = "";
-    }
+    dropExampleName();
     render();
     setStatus("start-status", "Answers cleared." + (dropped ? " The comparison was removed too." : ""));
   });
