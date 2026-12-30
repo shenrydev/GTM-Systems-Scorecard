@@ -40,8 +40,9 @@
   }
 
   // Makes one value safe to place in Markdown. Backslash goes first so the
-  // escapes added after it are not escaped again. "@" is escaped so a bare
-  // email address is not turned into a mail link.
+  // escapes added after it are not escaped again. An empty comment after "@" breaks a
+  // bare email address so it is not turned into a mail link or a mention. A
+  // backslash does not: the renderer joins the text back first.
   function escapeMarkdown(value, limit) {
     var text = String(value === undefined || value === null ? "" : value);
     text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").trim();
@@ -51,7 +52,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/[|`*_\[\]~#@]/g, "\\$&")
+      .replace(/[|`*_\[\]~#]/g, "\\$&")
+      .replace(/@(?=[A-Za-z0-9])/g, "@<!-- -->")
       .replace(/\b(https?|ftp|mailto):/gi, "$1\\:")
       .replace(/\bwww\./gi, function (match) {
         return match.slice(0, 3) + "\\.";

@@ -379,7 +379,7 @@ test("a hostile name is escaped everywhere it appears in the combined summary", 
   assert.ok(text.includes('| =HYPERLINK("http\\://bad.example","x") | 0%, Ad hoc | 30 of 30 |'));
   assert.ok(text.includes("| &lt;img src=x onerror=alert(1)&gt; | 33%, Ad hoc | 30 of 30 |"));
   assert.ok(text.includes("| \\[click\\](javascript:alert(1)) \\| \\*\\*b\\*\\* \\`c\\` | 67%, Measured | 30 of 30 |"));
-  assert.ok(text.includes("| bob\\@evil.example www\\.bad.example | 100%, Engineered | 30 of 30 |"));
+  assert.ok(text.includes("| bob@<!-- -->evil.example www\\.bad.example | 100%, Engineered | 30 of 30 |"));
   // A name cannot add a row or a column to a table.
   text.split("\n").filter((line) => line.startsWith("| ") && / of 30 \|$/.test(line)).forEach((line) => assert.equal(line.replace(/\\\|/g, "").split(" | ").length, 3, line));
   assert.equal(text.split("\n").length, Report.buildTeamSummary(combineText(HOSTILE.map((name, index) => "N" + index + " a=" + String(index % 4).repeat(30)).join("\n")), context("")).split("\n").length);

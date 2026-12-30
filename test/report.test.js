@@ -300,9 +300,9 @@ test("a company name cut at 80 characters never ends in half of a character", ()
 });
 
 test("a bare email address in a company name does not become a mail link", () => {
-  assert.equal(Report.escapeMarkdown("bob@evil.example"), "bob\\@evil.example");
+  assert.equal(Report.escapeMarkdown("bob@evil.example"), "bob@<!-- -->evil.example");
   const first = summary(EXAMPLE.answers, "bob@evil.example").split("\n")[0];
-  assert.equal(first, "## GTM Systems Scorecard: bob\\@evil.example");
+  assert.equal(first, "## GTM Systems Scorecard: bob@<!-- -->evil.example");
   assert.doesNotMatch(first, /[A-Za-z0-9]@[A-Za-z0-9]/);
   assert.doesNotMatch(plan(EXAMPLE.answers, "Ask bob@evil.example").split("\n")[0], /[A-Za-z0-9]@[A-Za-z0-9]/);
 });
