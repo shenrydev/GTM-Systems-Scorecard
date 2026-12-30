@@ -222,20 +222,25 @@ test("the page itself links to three fixed places, each with rel noopener", () =
   assert.doesNotMatch(html, /target="_blank"/);
 });
 
-test("every download is saved by one function under one of two fixed names", () => {
+test("every download is saved by one function under one of three fixed names", () => {
   const app = read("app.js");
   assert.equal(app.match(/\.download = /g).length, 1);
   assert.match(app, /link\.download = fileName;/);
   assert.match(app, /var CSV_NAME = "gtm-systems-scorecard-results\.csv";/);
   assert.match(app, /var PLAN_NAME = "gtm-systems-scorecard-90-day-plan\.md";/);
-  assert.equal(app.match(/saveFile\(/g).length, 3);
+  assert.match(app, /var TEAM_NAME = "gtm-systems-scorecard-combined-answers\.csv";/);
+  // The function itself and one call for each of the three files.
+  assert.equal(app.match(/saveFile\(/g).length, 4);
+  const names = [...app.matchAll(/saveFile\([^;]*?, "text\/[a-z]+;charset=utf-8", ([A-Z_]+),/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["CSV_NAME", "PLAN_NAME", "TEAM_NAME"]);
   assert.equal(app.match(/new Blob\(/g).length, 1);
 });
 
-test("the CSV download goes through the writer that makes formula cells safe", () => {
+test("both CSV downloads go through the writer that makes formula cells safe", () => {
   const app = read("app.js");
   assert.match(app, /saveFile\("\\ufeff" \+ Csv\.serialize\(rows\), "text\/csv;charset=utf-8", CSV_NAME/);
-  assert.equal(app.match(/Csv\./g).length, 1);
+  assert.match(app, /saveFile\("\\ufeff" \+ Csv\.serialize\(teamRows\), "text\/csv;charset=utf-8", TEAM_NAME/);
+  assert.equal(app.match(/Csv\./g).length, 2);
   assert.match(read("csv.js"), /return \/\^\[=\+\\-@\\t\\r\]\/\.test\(text\) \? "'" \+ text : text;/);
 });
 
@@ -318,6 +323,7 @@ test("the list of files in the project is pinned", () => {
     "test/score.test.js",
     "test/security.test.js",
     "test/share.test.js",
+    "test/team.test.js",
   ]);
 });
 
@@ -360,10 +366,10 @@ test("the styles set no fixed width that could push a narrow screen sideways", (
 
 test("every control on the page has a label, and every button has words on it", () => {
   const ids = [...html.matchAll(/<(?:input|select|textarea|progress)\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier"]);
+  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "team-links", "team-copy-text"]);
   ids.forEach((id) => assert.match(html, new RegExp(`<label for="${id}"`), `${id} has no label`));
   const buttons = [...html.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)];
-  assert.equal(buttons.length, 10);
+  assert.equal(buttons.length, 16);
   buttons.forEach((m) => {
     assert.ok(m[1].trim().length > 3, m[0]);
     assert.match(m[0], /type="button"/);
@@ -1070,6 +1076,328 @@ test("the Since last time section prints, and the field and its buttons do not",
   const since = flat.slice(flat.indexOf('<div id="since" hidden>'), flat.indexOf('<h3 id="areas-title">'));
   assert.doesNotMatch(since, /no-print/);
   assert.match(since, /<h3 id="since-title">Since last time<\/h3>/);
+});
+
+// Combine several people's answers. Links are pasted one on each line, read
+// by the strict reader, and set side by side.
+const TEAM_TEXT = EXAMPLE.people.map((person) => person[0] + " " + person[1]).join("\n");
+const TEAM_OVERALL = "3 people. Overall scores run from 39% to 40%. People disagree on 11 of 30 questions and agree on 19.";
+
+function pasteAndCombine(page, text) {
+  page.get("team-links").value = text;
+  page.click("team-combine");
+}
+
+test("pasted lines reach one function, the strict reader, and are never opened, stored or written out", () => {
+  const app = read("app.js");
+  const reader = app.slice(app.indexOf("function combinePasted()"), app.indexOf("// The answers travel in the part of the address"));
+  assert.ok(reader.length > 0);
+  assert.match(reader, /var read = Share\.decodeLines\(box\.value, QUESTIONS\.length, Score\.MIN_PEOPLE, Score\.MAX_PEOPLE\);/);
+  assert.match(reader, /if \(!read\.runs\) \{\s+status\.textContent = teamError\(read\);\s+return;/);
+  assert.match(reader, /return \{ label: Report\.cleanCompany\(run\.label\), answers: Score\.normalizeAnswers\(QUESTIONS, run\.answers\) \};/);
+  assert.equal(app.match(/decodeLines\(/g).length, 1);
+  // The box is read in that function only. The other uses write the page's own text into it, or empty it.
+  assert.deepEqual(app.match(/byId\("team-links"\)[^;\n]*/g), ['byId("team-links")', 'byId("team-links")', 'byId("team-links").value = Data.EXAMPLE.people', 'byId("team-links").value = ""']);
+  assert.equal(app.match(/box\.value/g).length, 6);
+  // Nothing in the reader builds a link, moves the page or sets an attribute.
+  assert.doesNotMatch(reader, /href|location|history|setAttribute|window\.open|new URL|createElement|make\(/);
+  // A refusal names a line by its number and nothing else from the text.
+  const errors = app.slice(app.indexOf("function teamError("), app.indexOf("// Reads the pasted lines with the strict reader"));
+  assert.ok(errors.length > 0);
+  assert.doesNotMatch(errors, /value|label\b(?!")|runs/);
+  assert.match(html, /<textarea id="team-links" rows="5" maxlength="30000" autocomplete="off" spellcheck="false"/);
+});
+
+test("a fresh page shows no combined answers, and the section is left out of a printed report", () => {
+  const page = openPage();
+  assert.equal(page.get("team-results").hidden, true);
+  assert.equal(page.get("team-clear").hidden, true);
+  page.click("load-example");
+  assert.equal(page.get("team-results").hidden, true);
+  const flat = html.replace(/\s+/g, " ");
+  assert.match(flat, /<section id="team" class="results team no-print" aria-labelledby="team-title">/);
+  assert.match(read("app.js"), /byId\("team"\)\.className = shown \? "results team" : "results team no-print";/);
+  // The only class a script changes after a node is made is this one.
+  assert.deepEqual(read("app.js").match(/\.className = [^;]+;/g), ['.className = className;', '.className = "offscreen";', '.className = shown ? "results team" : "results team no-print";']);
+});
+
+test("the three made-up people combine into the figures the scoring tests expect", () => {
+  const page = openPage();
+  page.click("team-example");
+  assert.equal(page.get("team-links").value, TEAM_TEXT);
+  assert.equal(page.get("team-results").hidden, false);
+  assert.equal(page.get("team-clear").hidden, false);
+  assert.equal(page.get("team").className, "results team");
+  assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+  assert.equal(page.get("team-status").textContent, "Three made-up people loaded and combined. The results are below.");
+  const cells = (id) => page.get(id).children.map((row) => row.children.map((cell) => cell.textContent));
+  assert.deepEqual(cells("team-people-rows"), [
+    ["Ops lead", "39%, Ad hoc", "30 of 30"],
+    ["Sales lead", "40%, Managed", "30 of 30"],
+    ["Marketing lead", "40%, Managed", "30 of 30"],
+  ]);
+  assert.deepEqual(cells("team-area-rows"), [
+    ["CRM data quality", "33%", "33%", "0"],
+    ["Lead routing and speed to lead", "40%", "53%", "13"],
+    ["Pipeline and forecasting", "60%", "73%", "13"],
+    ["Reporting and attribution", "33%", "33%", "0"],
+    ["Tools and automation", "40%", "47%", "7"],
+    ["AI and agent readiness", "7%", "27%", "20"],
+    ["Overall", "39%", "40%", "1"],
+  ]);
+  assert.match(page.get("team-rule").textContent, /^People disagree on a question when two or more of them answered it/);
+  assert.equal(page.get("team-agree").hidden, true);
+  const items = page.get("team-disagreements").children;
+  assert.equal(items.length, 11);
+  assert.equal(
+    items[0].textContent,
+    "Do you know how long a new lead waits for a first response? Lead routing and speed to lead" +
+      "2 people: It was measured once, or is estimated from memory. (Ops lead, Marketing lead)" +
+      "1 person: It is worked out for each lead from timestamps, with the median and the slowest tenth, and reviewed every week. (Sales lead)"
+  );
+  assert.deepEqual(page.get("team-question-head").children.map((cell) => cell.textContent), ["Question", "0 points", "1 point", "2 points", "3 points", "Not sure", "Does not apply", "Not answered", "People disagree"]);
+  page.get("team-question-head").children.forEach((cell) => assert.equal(cell.attributes.scope, "col"));
+  const rows = page.get("team-question-rows").children;
+  assert.equal(rows.length, 30);
+  assert.deepEqual(rows[0].children.map((cell) => cell.textContent), ["1. How are duplicate accounts, contacts and leads handled?", "0", "2", "1", "0", "0", "0", "0", "Yes"]);
+  assert.equal(rows.filter((row) => row.className === "disagree").length, 11);
+  rows.forEach((row) => {
+    assert.equal(row.children[0].attributes.scope, "row");
+    assert.equal(row.className === "disagree", row.children[8].textContent === "Yes");
+    // The counts and the blanks in a row add up to the number of people.
+    assert.equal(row.children.slice(1, 8).reduce((sum, cell) => sum + Number(cell.textContent), 0), 3);
+  });
+  // The answers on the page and the address are untouched.
+  assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+  assert.equal(page.get("results-body").hidden, true);
+  assert.deepEqual(page.replaced, []);
+});
+
+test("whole share links work as lines, an old link included, and names are optional", () => {
+  const page = openPage();
+  pasteAndCombine(page, "Ana " + PAGE_URL + "#" + EXAMPLE.people[0][1] + "\r\n\r\n" + PAGE_URL + "#" + EARLIER + "\r\n");
+  assert.equal(page.get("team-status").textContent, "Combined 2 sets of answers. The results are below.");
+  assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children.map((cell) => cell.textContent)), [
+    ["Ana", "39%, Ad hoc", "30 of 30"],
+    ["Person 2", "29%, Ad hoc", "29 of 30"],
+  ]);
+  // The same two runs that Retake and compare sets side by side.
+  assert.equal(page.get("team-area-rows").children[0].textContent, "CRM data quality13%33%20");
+  assert.equal(page.get("team-area-rows").children[6].textContent, "Overall29%39%10");
+  // The links are not written anywhere but the box they were typed in.
+  page.made.forEach((node) => {
+    if (node.id === "team-links") return;
+    assert.ok(!node.text.includes("shenrydev.github.io"));
+    assert.ok(node.href === undefined || !String(node.href).includes("a="));
+  });
+});
+
+test("the combined summary and CSV are built from the set, under fixed names, with nothing sent", () => {
+  const page = openPage();
+  page.get("company").value = "Typed Co";
+  page.click("team-copy");
+  page.click("team-csv");
+  assert.deepEqual(page.copied, []);
+  assert.deepEqual(page.downloads, []);
+  page.click("team-example");
+  page.click("team-copy");
+  assert.equal(page.copied.length, 1);
+  assert.equal(page.copied[0].split("\n")[0], "## GTM Systems Scorecard, several people's answers: Typed Co");
+  assert.ok(page.copied[0].includes("| Do you know how long a new lead waits for a first response? | Lead routing and speed to lead | 0 | 2 | 0 | 1 | 0 | 0 | 0 | 1 to 3 |"));
+  assert.equal(page.get("team-copy-status").textContent, "Combined summary copied.");
+  page.click("team-csv");
+  assert.deepEqual(page.downloads.map((file) => file.name), ["gtm-systems-scorecard-combined-answers.csv"]);
+  const lines = page.downloads[0].text.split("\r\n");
+  assert.equal(lines.length, 31);
+  assert.ok(lines[0].startsWith("\ufeffCompany,Area,Area score lowest %,Area score highest %,Question,People who answered,0 points,"));
+  assert.ok(lines[0].endsWith(",People disagree,Lowest points,Highest points,Answer from Ops lead,Answer from Sales lead,Answer from Marketing lead"));
+  assert.equal(lines.slice(1).filter((line) => line.includes(",Yes,")).length, 11);
+  assert.equal(page.get("team-copy-status").textContent, "Saved gtm-systems-scorecard-combined-answers.csv.");
+  // The results' own status line is not used for the combined set.
+  assert.equal(page.get("copy-status").textContent, "");
+});
+
+test("when the clipboard is not there the combined summary goes to its own read-only box", () => {
+  const page = openPage();
+  page.click("team-example");
+  const real = page.copied.length;
+  // A clipboard that refuses, as on a page opened from a file.
+  const app = read("app.js");
+  assert.match(app, /else showCopyBox\(text, boxLabel, prefix\);/);
+  assert.match(app, /prefix = prefix === "team-" \? prefix : "";/);
+  assert.match(app, /statusId = statusId === "team-copy-status" \? statusId : "copy-status";/);
+  assert.match(html, /<textarea id="team-copy-text" rows="8" readonly><\/textarea>/);
+  assert.equal(page.get("team-copy-box").hidden, true);
+  assert.equal(page.copied.length, real);
+});
+
+for (const [name, bad] of [
+  ["a script tag", "<script>alert(1)</script>"],
+  ["a script tag where the answers go", PAGE_URL + "#a=<script>alert(document.domain)</script>"],
+  ["an image with a handler, padded to 30 characters", "#a=<img/src=x/onerror=alert(1)>12"],
+  ["a javascript address", "javascript:alert(document.cookie)"],
+  ["a javascript address in front of real answers", "javascript:alert(1)//#" + EARLIER],
+  ["a data address in front of real answers", "data:text/html,<b>x</b>#" + EARLIER],
+  ["markup in front of real answers", '"><svg/onload=alert(1)>#' + EARLIER],
+  ["a prototype key", "__proto__[polluted]=1&constructor[prototype][y]=2"],
+  ["31 answers", "a=" + "1".repeat(31)],
+  ["a level that does not exist", "a=" + "4".repeat(30)],
+  ["a link to some other page", "https://bad.example/steal?x=1"],
+  ["a spreadsheet formula", '=HYPERLINK("http://bad.example","x")'],
+]) {
+  test(`a paste where one line is ${name} is refused whole and changes nothing`, () => {
+    const page = openPage();
+    const before = page.made.length;
+    pasteAndCombine(page, "Ana " + EARLIER + "\n" + bad + "\nBen " + EXAMPLE.people[0][1]);
+    assert.equal(page.get("team-status").textContent, "Line 2 does not end in a link from this scorecard, so none were read. Nothing changed.");
+    assert.equal(page.get("team-results").hidden, true);
+    assert.equal(page.get("team-clear").hidden, true);
+    assert.equal(page.get("team").className, "results team no-print");
+    // Nothing was built from it, the good lines included, and no part of it was written anywhere but its own box.
+    assert.equal(page.made.length, before);
+    const marker = bad.slice(0, 12);
+    page.made.forEach((node) => {
+      if (node.id === "team-links") return;
+      assert.ok(!node.text.includes(marker));
+      assert.ok(!node.text.includes("Ana"));
+      assert.ok(!String(node.value).includes(marker));
+      assert.ok(node.href === undefined || !String(node.href).includes(marker));
+      Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes(marker)));
+    });
+    assert.equal(({}).polluted, undefined);
+    assert.deepEqual(page.replaced, []);
+    assert.equal(page.location.href, PAGE_URL);
+    // The same paste on top of a good set leaves that set alone.
+    page.click("team-example");
+    pasteAndCombine(page, "Ana " + EARLIER + "\n" + bad);
+    assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+    page.click("team-copy");
+    assert.ok(!page.copied[0].includes(marker));
+    assert.ok(!page.copied[0].includes("Ana"));
+  });
+}
+
+test("too few lines, too many, too much text, an empty link and a long name each get a plain message", () => {
+  const page = openPage();
+  const link = EXAMPLE.people[0][1];
+  page.click("team-combine");
+  assert.equal(page.get("team-status").textContent, "Paste at least 2 links first, one on each line.");
+  pasteAndCombine(page, link);
+  assert.equal(page.get("team-status").textContent, "Paste at least 2 links, one on each line.");
+  pasteAndCombine(page, Array(13).fill(link).join("\n"));
+  assert.equal(page.get("team-status").textContent, "That is more than 12 lines, so none were read. Nothing changed.");
+  pasteAndCombine(page, link + "\n" + link + "\n" + "x".repeat(30000));
+  assert.equal(page.get("team-status").textContent, "That is too much text, so it was not read. Nothing changed.");
+  pasteAndCombine(page, link + "\n" + link + "\nAna a=" + "-".repeat(30));
+  assert.equal(page.get("team-status").textContent, "Line 3 is a link with no answers in it, so none were read. Nothing changed.");
+  pasteAndCombine(page, "N".repeat(41) + " " + link + "\n" + link);
+  assert.equal(page.get("team-status").textContent, "Line 1 has a name that is over 40 characters or is not plain text, so none were read. Nothing changed.");
+  assert.equal(page.get("team-results").hidden, true);
+  pasteAndCombine(page, Array(12).fill(link).join("\n"));
+  assert.equal(page.get("team-status").textContent, "Combined 12 sets of answers. The results are below.");
+  assert.equal(page.get("team-people-rows").children.length, 12);
+});
+
+test("a hostile name only ever lands as plain text, escaped in Markdown and neutralized in the CSV", () => {
+  const page = openPage();
+  const names = ['=HYPERLINK("http://bad.example")', "<img src=x onerror=alert(1)>", "[x](javascript:alert(1))", "__proto__"];
+  const before = page.made.length;
+  pasteAndCombine(page, names.map((name, index) => name + " a=" + String(index).repeat(30)).join("\n"));
+  assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), names);
+  const added = page.made.slice(before);
+  // Every node made is a table part, a list part or plain text, and none is a link, an image or a script.
+  added.forEach((node) => {
+    assert.ok(["tr", "th", "td", "li", "p", "strong", "span", "#text"].includes(node.tagName), node.tagName);
+    assert.equal(node.href, undefined);
+    Object.keys(node.attributes).forEach((key) => {
+      assert.equal(key, "scope");
+      assert.ok(["row", "col"].includes(node.attributes[key]));
+    });
+    assert.ok(["", "gap", "gap-title", "gap-area", "gap-label", "team-who", "disagree"].includes(node.className), node.className);
+  });
+  assert.ok(added.some((node) => node.text === " (" + names[0] + ")"));
+  page.click("team-copy");
+  assert.ok(page.copied[0].includes('| =HYPERLINK("http\\://bad.example") | 0%, Ad hoc | 30 of 30 |'));
+  assert.ok(page.copied[0].includes("| &lt;img src=x onerror=alert(1)&gt; | 33%, Ad hoc | 30 of 30 |"));
+  assert.ok(page.copied[0].includes("| \\[x\\](javascript:alert(1)) | 67%, Measured | 30 of 30 |"));
+  assert.doesNotMatch(page.copied[0], /<img|[^\\]\[x\]/);
+  page.click("team-csv");
+  const head = page.downloads[0].text.split("\r\n")[0];
+  assert.ok(head.endsWith(',"Answer from =HYPERLINK(""http://bad.example"")",Answer from <img src=x onerror=alert(1)>,Answer from [x](javascript:alert(1)),Answer from __proto__'));
+  page.downloads[0].text.split("\r\n").forEach((line) => assert.doesNotMatch(line.replace(/^\ufeff/, ""), /(^|,)"?[=+\-@]/, line.slice(0, 60)));
+  assert.equal(({}).polluted, undefined);
+});
+
+test("Add the answers on this page puts them on a new line as the text a link carries, and they combine", () => {
+  const page = openPage();
+  page.click("team-add");
+  assert.equal(page.get("team-status").textContent, "Answer a question on this page first.");
+  assert.equal(page.get("team-links").value, "");
+  page.click("load-example");
+  page.get("company").value = "Secret Co";
+  page.click("team-add");
+  assert.equal(page.get("team-links").value, EXAMPLE.people[0][1] + "\n");
+  page.get("team-links").value = "Ben " + EARLIER;
+  page.click("team-add");
+  assert.equal(page.get("team-links").value, "Ben " + EARLIER + "\n" + EXAMPLE.people[0][1] + "\n");
+  assert.ok(!page.get("team-links").value.includes("Secret"));
+  page.click("team-combine");
+  assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), ["Ben", "Person 2"]);
+  assert.deepEqual(page.replaced, []);
+  assert.equal(page.location.href, PAGE_URL);
+});
+
+test("the combined set stays through Clear answers, Load an example and an opened link, and goes with Remove", () => {
+  const page = openPage();
+  page.click("team-example");
+  page.click("load-example");
+  page.click("clear");
+  page.openLink("#a=" + "3".repeat(30));
+  assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+  assert.equal(page.get("team-results").hidden, false);
+  // It is no part of the results' own summary, CSV, plan or link.
+  page.click("copy-summary");
+  page.click("save-csv");
+  page.click("copy-link");
+  assert.ok(!page.copied[0].includes("several people"));
+  assert.ok(!page.downloads[0].text.includes("Ops lead"));
+  assert.equal(page.copied[1], PAGE_URL + "#a=" + "3".repeat(30));
+  page.click("team-clear");
+  assert.equal(page.get("team-results").hidden, true);
+  assert.equal(page.get("team-clear").hidden, true);
+  assert.equal(page.get("team").className, "results team no-print");
+  assert.equal(page.get("team-links").value, "");
+  assert.equal(page.get("team-overall").textContent, "");
+  ["team-people-rows", "team-area-rows", "team-disagreements", "team-question-head", "team-question-rows"].forEach((id) => assert.equal(page.get(id).children.length, 0, id));
+  assert.equal(page.get("team-status").textContent, "Combined answers removed.");
+  const copies = page.copied.length;
+  page.click("team-copy");
+  assert.equal(page.copied.length, copies);
+});
+
+test("people who all agree get a plain line and no list of disagreements", () => {
+  const page = openPage();
+  pasteAndCombine(page, EARLIER + "\n" + EARLIER);
+  assert.equal(page.get("team-agree").hidden, false);
+  assert.equal(page.get("team-disagreements").hidden, true);
+  assert.equal(page.get("team-rule").textContent, "");
+  assert.equal(page.get("team-overall").textContent, "2 people. Overall scores run from 29%. People disagree on 0 of 30 questions and agree on 29.");
+  // The question both left blank has no flag.
+  assert.equal(page.get("team-question-rows").children[29].children[8].textContent, "");
+});
+
+test("the combined results print, and the box, its buttons and the copy box do not", () => {
+  const flat = html.replace(/\s+/g, " ");
+  const section = flat.slice(flat.indexOf('<section id="team"'), flat.indexOf("<footer>"));
+  const controls = section.slice(0, section.indexOf('<div id="team-results" hidden>'));
+  assert.match(controls, /<h2 id="team-title">Combine several people's answers<\/h2> <div class="no-print">/);
+  ["team-links", "team-combine", "team-add", "team-example", "team-clear", "team-status"].forEach((id) => assert.ok(controls.includes(`id="${id}"`), id));
+  const results = section.slice(section.indexOf('<div id="team-results" hidden>'));
+  assert.match(results, /<div class="actions no-print"> <button type="button" id="team-copy"/);
+  assert.match(results, /<div id="team-copy-box" class="copy-box no-print" hidden>/);
+  assert.equal(results.match(/no-print/g).length, 2);
+  assert.match(results, /This is not a benchmark against other companies\./);
+  assert.match(flat, /The links are read on this page\. They are never opened, stored or sent\./);
 });
 
 // The numbers and links in the README are checked against the code, so the

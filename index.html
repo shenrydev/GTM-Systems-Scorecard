@@ -185,6 +185,96 @@
         </div>
       </section>
 
+      <section id="team" class="results team no-print" aria-labelledby="team-title">
+        <h2 id="team-title">Combine several people's answers</h2>
+        <div class="no-print">
+          <p class="body">
+            Ask two or more people to answer the questions on their own and send you the link from
+            "Copy link to these answers". Paste the links here, one on each line, and the page shows
+            how many people gave each answer, where they disagree, and how far apart their scores are.
+          </p>
+          <div class="field">
+            <label for="team-links">One saved link on each line, up to 12</label>
+            <textarea id="team-links" rows="5" maxlength="30000" autocomplete="off" spellcheck="false" aria-describedby="team-help"></textarea>
+            <p class="help" id="team-help">
+              To name a line, type the name first, then a space, then the link. The part from "a="
+              on is enough. The links are read on this page. They are never opened, stored or sent.
+            </p>
+          </div>
+          <div class="actions">
+            <button type="button" id="team-combine" class="button">Combine</button>
+            <button type="button" id="team-add" class="button">Add the answers on this page</button>
+            <button type="button" id="team-example" class="button">Load three made-up people</button>
+            <button type="button" id="team-clear" class="button" hidden>Remove combined answers</button>
+            <span id="team-status" class="help" role="status"></span>
+          </div>
+        </div>
+
+        <div id="team-results" hidden>
+          <p class="print-only" id="team-print-title">Several people's answers</p>
+          <p class="body" id="team-overall"></p>
+          <p class="help">
+            Each set of answers is one person's own view. This is not a benchmark against other
+            companies. A disagreement is a prompt for a conversation, not a finding about who is right.
+          </p>
+          <div class="actions no-print">
+            <button type="button" id="team-copy" class="button">Copy combined summary as Markdown</button>
+            <button type="button" id="team-csv" class="button">Download combined answers as CSV</button>
+            <span id="team-copy-status" class="help" role="status"></span>
+          </div>
+          <div id="team-copy-box" class="copy-box no-print" hidden>
+            <label for="team-copy-text" id="team-copy-box-label">Copy this text by hand</label>
+            <textarea id="team-copy-text" rows="8" readonly></textarea>
+          </div>
+
+          <h3 id="team-people-title">Each person's score</h3>
+          <div class="table-wrap">
+            <table id="team-people" aria-labelledby="team-people-title">
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col">Overall score</th>
+                  <th scope="col">Answered</th>
+                </tr>
+              </thead>
+              <tbody id="team-people-rows"></tbody>
+            </table>
+          </div>
+
+          <h3 id="team-areas-title">Score range by area</h3>
+          <div class="table-wrap">
+            <table id="team-areas" aria-labelledby="team-areas-title">
+              <thead>
+                <tr>
+                  <th scope="col">Area</th>
+                  <th scope="col">Lowest</th>
+                  <th scope="col">Highest</th>
+                  <th scope="col">Range</th>
+                </tr>
+              </thead>
+              <tbody id="team-area-rows"></tbody>
+            </table>
+          </div>
+          <p class="help" id="team-range-note"></p>
+
+          <h3 id="team-disagree-title">Where people disagree</h3>
+          <p class="help" id="team-rule"></p>
+          <p class="body" id="team-agree" hidden>Nobody disagrees on a question that two or more people answered.</p>
+          <ol id="team-disagreements" class="gaps" aria-labelledby="team-disagree-title"></ol>
+
+          <h3 id="team-questions-title">Every question, by answer</h3>
+          <p class="help">How many people gave each answer. A row marked Yes is one where people disagree.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-labelledby="team-questions-title">
+            <table id="team-questions" class="team-counts">
+              <thead>
+                <tr id="team-question-head"></tr>
+              </thead>
+              <tbody id="team-question-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <footer>
         <p>
           Want to go through these results against your own systems?

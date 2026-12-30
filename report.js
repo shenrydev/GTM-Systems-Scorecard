@@ -1,5 +1,6 @@
-// Builds the text the page hands out: the Markdown summary, the 90 day plan
-// and the rows of the CSV download. Pure data in, pure text out: no DOM and
+// Builds the text the page hands out: the Markdown summary, the 90 day plan,
+// the rows of the CSV download, and the same for a combined set of several
+// people's answers. Pure data in, pure text out: no DOM and
 // no network. Every value is escaped before it goes into Markdown, so a
 // company name cannot add Markdown or HTML, break a table, or become a link.
 (function (root) {
@@ -261,6 +262,129 @@
     return lines.join("\n") + "\n";
   }
 
+  var TEAM_TITLE = "Several people's answers";
+  var TEAM_INTRO =
+    "Several sets of answers to the same questions, set side by side. Each set is one person's own view, loaded from a link they saved.";
+  var TEAM_RULE =
+    "People disagree on a question when two or more of them answered it and they did not all give the same answer. Not sure and Does not apply each count as an answer. A blank does not. " +
+    "Listed by the widest gap in points first (Not sure counts as 0, Does not apply is left out), then by the order of the questions.";
+  var TEAM_RANGE_NOTE = "A range is the highest score minus the lowest, in percentage points, among the people who have a score.";
+  // The words over the six columns that count answers, and over the blanks.
+  var TEAM_COUNT_HEADERS = ["0 points", "1 point", "2 points", "3 points", "Not sure", "Does not apply", "Not answered"];
+
+  // A lowest and highest score as text. `range` is one of the ranges combine() returned.
+  function rangeText(range) {
+    if (!range || range.low === null) return "No score yet";
+    return range.low === range.high ? range.low + "%" : range.low + "% to " + range.high + "%";
+  }
+
+  // The gap in points on one question, as text.
+  function pointsText(entry) {
+    if (entry.low === null) return "";
+    return entry.low === entry.high ? String(entry.low) : entry.low + " to " + entry.high;
+  }
+
+  function people(count) {
+    return count + " " + (count === 1 ? "person" : "people");
+  }
+
+  // The first lines about a combined set, the same on the page and in the summary.
+  function teamOverallText(team) {
+    var text = people(team.people.length) + ". Overall scores run from " + rangeText(team.overall) + ".";
+    if (team.overall.low === null) text = people(team.people.length) + ". Nobody has a score yet.";
+    return (
+      text + " People disagree on " + team.disagreements.length + " of " + team.questions.length + " questions and agree on " + team.agreed + "."
+    );
+  }
+
+  // Who gave each answer to one question, one line for each answer given.
+  function teamGroupTexts(entry, answerText) {
+    return entry.groups.map(function (group) {
+      return { count: people(group.labels.length), answer: answerText(entry.question, group.answer), labels: group.labels };
+    });
+  }
+
+  // The Markdown summary of a combined set. `team` is what combine() in
+  // score.js returned. The names are typed text, so each goes through the
+  // same escape as the company name.
+  function buildTeamSummary(team, context) {
+    var lines = [heading(TITLE + ", " + TEAM_TITLE.toLowerCase(), context.company), "", TEAM_INTRO, "", DISCLAIMER, ""];
+    lines.push("- **People:** " + team.people.length);
+    lines.push("- **Overall score, lowest to highest:** " + rangeText(team.overall));
+    lines.push("- **Questions where people disagree:** " + team.disagreements.length + " of " + team.questions.length);
+    lines.push("- **Questions where everyone who answered agrees:** " + team.agreed);
+
+    lines.push("", "### Each person's score", "", "| Person | Overall score | Answered |", "| --- | --- | --- |");
+    team.people.forEach(function (person) {
+      lines.push("| " + esc(person.label, MAX_COMPANY) + " | " + scoreText(person.overall) + " | " + person.overall.answered + " of " + team.questions.length + " |");
+    });
+
+    lines.push("", "### Score range by area", "", "| Area | Lowest | Highest | Range |", "| --- | --- | --- | --- |");
+    team.areas.concat([{ name: "Overall", low: team.overall.low, high: team.overall.high, spread: team.overall.spread }]).forEach(function (area) {
+      lines.push(
+        "| " + esc(area.name) + " | " + percentText(area.low) + " | " + percentText(area.high) + " | " + (area.spread === null ? "" : area.spread) + " |"
+      );
+    });
+    lines.push("", TEAM_RANGE_NOTE);
+
+    lines.push("", "### Where people disagree", "");
+    if (team.disagreements.length === 0) {
+      lines.push("Nobody disagrees on a question that two or more people answered.");
+      return lines.join("\n") + "\n";
+    }
+    lines.push(TEAM_RULE, "");
+    lines.push("| Question | Area | " + TEAM_COUNT_HEADERS.join(" | ") + " | Points |");
+    lines.push("| --- | --- |" + TEAM_COUNT_HEADERS.map(function () { return " --- |"; }).join("") + " --- |");
+    team.disagreements.forEach(function (entry) {
+      lines.push("| " + esc(entry.question.text) + " | " + esc(entry.area.name) + " | " + entry.counts.concat([entry.blank]).join(" | ") + " | " + pointsText(entry) + " |");
+    });
+    lines.push("", "### Who said what", "");
+    team.disagreements.forEach(function (entry, position) {
+      var marker = position + 1 + ". ";
+      // The lines under a numbered item are indented by the width of its number.
+      var indent = marker.replace(/./g, " ");
+      lines.push(marker + "**" + esc(entry.question.text) + "** (" + esc(entry.area.name) + ")");
+      teamGroupTexts(entry, context.answerText).forEach(function (group) {
+        var names = group.labels.map(function (label) {
+          return esc(label, MAX_COMPANY);
+        });
+        lines.push(indent + "- " + group.count + ": " + esc(group.answer) + " (" + names.join(", ") + ")");
+      });
+    });
+    return lines.join("\n") + "\n";
+  }
+
+  var TEAM_CSV_HEADERS = ["Company", "Area", "Area score lowest %", "Area score highest %", "Question", "People who answered"].concat(
+    TEAM_COUNT_HEADERS,
+    ["People disagree", "Lowest points", "Highest points"]
+  );
+  // What goes in front of a person's name over the column of their answers.
+  var TEAM_ANSWER_PREFIX = "Answer from ";
+
+  // One row for each question of a combined set, with a column for each
+  // person's answer on the right. csv.js makes every text cell safe before
+  // it is written, the names included.
+  function buildTeamCsvRows(team, context) {
+    var company = cleanCompany(context.company);
+    var header = TEAM_CSV_HEADERS.concat(
+      team.people.map(function (person) {
+        return TEAM_ANSWER_PREFIX + cleanCompany(person.label);
+      })
+    );
+    var rows = [header];
+    team.questions.forEach(function (entry) {
+      var row = [company, entry.area.name, entry.area.low === null ? "" : entry.area.low, entry.area.high === null ? "" : entry.area.high];
+      row.push(entry.question.text, entry.answered);
+      row = row.concat(entry.counts, [entry.blank]);
+      row.push(entry.answered < 2 ? "" : entry.disagree ? "Yes" : "No", entry.low === null ? "" : entry.low, entry.high === null ? "" : entry.high);
+      entry.answers.forEach(function (answer) {
+        row.push(context.answerText(entry.question, answer));
+      });
+      rows.push(row);
+    });
+    return rows;
+  }
+
   var CSV_HEADERS = [
     "Company",
     "Area",
@@ -365,6 +489,18 @@
     buildSummary: buildSummary,
     buildPlan: buildPlan,
     buildCsvRows: buildCsvRows,
+    TEAM_TITLE: TEAM_TITLE,
+    TEAM_RULE: TEAM_RULE,
+    TEAM_RANGE_NOTE: TEAM_RANGE_NOTE,
+    TEAM_COUNT_HEADERS: TEAM_COUNT_HEADERS,
+    TEAM_CSV_HEADERS: TEAM_CSV_HEADERS,
+    TEAM_ANSWER_PREFIX: TEAM_ANSWER_PREFIX,
+    rangeText: rangeText,
+    pointsText: pointsText,
+    teamOverallText: teamOverallText,
+    teamGroupTexts: teamGroupTexts,
+    buildTeamSummary: buildTeamSummary,
+    buildTeamCsvRows: buildTeamCsvRows,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardReport = api;

@@ -22,6 +22,7 @@
 
   var CSV_NAME = "gtm-systems-scorecard-results.csv";
   var PLAN_NAME = "gtm-systems-scorecard-90-day-plan.md";
+  var TEAM_NAME = "gtm-systems-scorecard-combined-answers.csv";
 
   var lastResult = null;
   // The answers of an earlier run to compare against, or null. They come from
@@ -31,6 +32,10 @@
   var lastComparison = null;
   // Whether the last share link that was opened took an earlier run away.
   var linkDropped = false;
+  // Several people's answers set side by side, or null. They come from pasted
+  // links through the strict reader, with the names typed beside them, live
+  // only in the open page, and are gone on reload.
+  var team = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -337,19 +342,22 @@
     }, 4000);
   }
 
-  // Shows text in a read-only box to copy by hand, for when the clipboard is not available.
-  function showCopyBox(text, label) {
-    byId("copy-box-label").textContent = label;
-    var area = byId("copy-text");
+  // Shows text in a read-only box to copy by hand, for when the clipboard is
+  // not available. `prefix` is "" for the results and "team-" for the
+  // combined answers, which have a box and a status line of their own.
+  function showCopyBox(text, label, prefix) {
+    byId(prefix + "copy-box-label").textContent = label;
+    var area = byId(prefix + "copy-text");
     area.value = text;
-    byId("copy-box").hidden = false;
+    byId(prefix + "copy-box").hidden = false;
     area.focus();
     area.select();
   }
 
-  function copyText(text, doneMessage, boxLabel) {
+  function copyText(text, doneMessage, boxLabel, prefix) {
+    prefix = prefix === "team-" ? prefix : "";
     function done() {
-      setStatus("copy-status", doneMessage);
+      setStatus(prefix + "copy-status", doneMessage);
     }
     function fallback() {
       var area = document.createElement("textarea");
@@ -364,7 +372,7 @@
       } catch (error) {}
       document.body.removeChild(area);
       if (ok) done();
-      else showCopyBox(text, boxLabel);
+      else showCopyBox(text, boxLabel, prefix);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, fallback);
@@ -372,8 +380,9 @@
   }
 
   // Every download is built in the browser and saved straight to the device.
-  // The file name is always one of the two fixed names above.
-  function saveFile(text, type, fileName, doneMessage) {
+  // The file name is always one of the three fixed names above.
+  function saveFile(text, type, fileName, doneMessage, statusId) {
+    statusId = statusId === "team-copy-status" ? statusId : "copy-status";
     try {
       var blob = new Blob([text], { type: type });
       var url = URL.createObjectURL(blob);
@@ -386,10 +395,131 @@
       setTimeout(function () {
         URL.revokeObjectURL(url);
       }, 1000);
-      setStatus("copy-status", doneMessage);
+      setStatus(statusId, doneMessage);
     } catch (error) {
-      setStatus("copy-status", "The download did not work in this browser.");
+      setStatus(statusId, "The download did not work in this browser.");
     }
+  }
+
+  function cell(row, tag, text, scope) {
+    var node = make(tag, "", text);
+    if (scope) node.setAttribute("scope", scope);
+    row.appendChild(node);
+    return node;
+  }
+
+  // The combined answers: each person's score, the range in each area, the
+  // questions where people disagree with who said what, and the count of each
+  // answer to every question. A name is typed text and is only ever placed
+  // as plain text. Everything else is a number worked out here or one of the
+  // fixed texts in the data file.
+  function renderTeam() {
+    var shown = team !== null;
+    byId("team").className = shown ? "results team" : "results team no-print";
+    byId("team-results").hidden = !shown;
+    byId("team-clear").hidden = !shown;
+    byId("team-copy-box").hidden = true;
+    ["team-people-rows", "team-area-rows", "team-disagreements", "team-question-head", "team-question-rows"].forEach(function (id) {
+      empty(byId(id));
+    });
+    byId("team-overall").textContent = shown ? Report.teamOverallText(team) : "";
+    byId("team-range-note").textContent = shown ? Report.TEAM_RANGE_NOTE : "";
+    byId("team-rule").textContent = shown && team.disagreements.length > 0 ? Report.TEAM_RULE : "";
+    if (!shown) return;
+
+    team.people.forEach(function (person) {
+      var row = make("tr");
+      cell(row, "th", person.label, "row");
+      cell(row, "td", person.overall.percent === null ? "No score yet" : person.overall.percent + "%, " + person.overall.level.name);
+      cell(row, "td", person.overall.answered + " of " + QUESTIONS.length);
+      byId("team-people-rows").appendChild(row);
+    });
+
+    team.areas.concat([{ name: "Overall", low: team.overall.low, high: team.overall.high, spread: team.overall.spread }]).forEach(function (area) {
+      var row = make("tr");
+      cell(row, "th", area.name, "row");
+      cell(row, "td", area.low === null ? "No score yet" : area.low + "%");
+      cell(row, "td", area.high === null ? "No score yet" : area.high + "%");
+      cell(row, "td", area.spread === null ? "" : String(area.spread));
+      byId("team-area-rows").appendChild(row);
+    });
+
+    byId("team-agree").hidden = team.disagreements.length > 0;
+    byId("team-disagreements").hidden = team.disagreements.length === 0;
+    team.disagreements.forEach(function (entry) {
+      var item = make("li", "gap");
+      var title = make("p", "gap-title");
+      title.appendChild(make("strong", "", entry.question.text));
+      title.appendChild(make("span", "gap-area", " " + entry.area.name));
+      item.appendChild(title);
+      Report.teamGroupTexts(entry, Score.answerText).forEach(function (group) {
+        var row = make("p");
+        row.appendChild(make("span", "gap-label", group.count + ": "));
+        row.appendChild(document.createTextNode(group.answer));
+        row.appendChild(make("span", "team-who", " (" + group.labels.join(", ") + ")"));
+        item.appendChild(row);
+      });
+      byId("team-disagreements").appendChild(item);
+    });
+
+    var head = byId("team-question-head");
+    ["Question"].concat(Report.TEAM_COUNT_HEADERS, ["People disagree"]).forEach(function (text) {
+      cell(head, "th", text, "col");
+    });
+    team.questions.forEach(function (entry) {
+      var row = make("tr", entry.disagree ? "disagree" : "");
+      cell(row, "th", entry.index + 1 + ". " + entry.question.text, "row");
+      entry.counts.concat([entry.blank]).forEach(function (count) {
+        cell(row, "td", String(count));
+      });
+      cell(row, "td", entry.answered < Score.MIN_PEOPLE ? "" : entry.disagree ? "Yes" : "No");
+      byId("team-question-rows").appendChild(row);
+    });
+  }
+
+  // What to say when the pasted lines are refused. The line number is the
+  // only thing taken from the text, and it is a number counted here.
+  function teamError(read) {
+    var where = "Line " + read.line;
+    if (read.error === "long") return "That is too much text, so it was not read. Nothing changed.";
+    if (read.error === "few") return "Paste at least " + Score.MIN_PEOPLE + " links, one on each line.";
+    if (read.error === "many") return "That is more than " + Score.MAX_PEOPLE + " lines, so none were read. Nothing changed.";
+    if (read.error === "empty") return where + " is a link with no answers in it, so none were read. Nothing changed.";
+    if (read.error === "label") return where + " has a name that is over " + Share.MAX_LABEL + " characters or is not plain text, so none were read. Nothing changed.";
+    return where + " does not end in a link from this scorecard, so none were read. Nothing changed.";
+  }
+
+  // Reads the pasted lines with the strict reader. One bad line refuses them
+  // all, so a set is never built from part of a paste. The links are never
+  // opened as addresses and never written to the page. What is kept is each
+  // line's answers, each one of seven fixed values, and the name typed
+  // beside it, until the set is removed or the page is closed.
+  function combinePasted() {
+    var box = byId("team-links");
+    var status = byId("team-status");
+    if (box.value === "") {
+      status.textContent = "Paste at least " + Score.MIN_PEOPLE + " links first, one on each line.";
+      return;
+    }
+    var read = Share.decodeLines(box.value, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);
+    if (!read.runs) {
+      status.textContent = teamError(read);
+      return;
+    }
+    var combined = Score.combine(
+      AREAS,
+      QUESTIONS,
+      read.runs.map(function (run) {
+        return { label: Report.cleanCompany(run.label), answers: Score.normalizeAnswers(QUESTIONS, run.answers) };
+      })
+    );
+    if (combined === null) {
+      status.textContent = teamError({ error: "few", line: 0 });
+      return;
+    }
+    team = combined;
+    renderTeam();
+    status.textContent = "Combined " + team.people.length + " sets of answers. The results are below.";
   }
 
   // The answers travel in the part of the address after the "#", which a
@@ -453,6 +583,7 @@
   byId("progress").max = QUESTIONS.length;
   var opened = readHash();
   render();
+  renderTeam();
   if (opened) setStatus("start-status", "Answers loaded from the link.");
 
   window.addEventListener("hashchange", function () {
@@ -540,6 +671,53 @@
     render();
     byId("compare-status").textContent = "Comparison removed.";
     byId("compare").focus();
+  });
+
+  byId("team-combine").addEventListener("click", combinePasted);
+
+  // Puts the answers ticked on this page on a new line, as the same text a
+  // share link carries. What is already in the box is kept as it is and not read.
+  byId("team-add").addEventListener("click", function () {
+    var answers = readAnswers();
+    var any = answers.some(function (answer) {
+      return answer !== null;
+    });
+    if (!any) {
+      byId("team-status").textContent = "Answer a question on this page first.";
+      return;
+    }
+    var box = byId("team-links");
+    box.value = box.value + (box.value === "" || /\n$/.test(box.value) ? "" : "\n") + Share.encode(answers) + "\n";
+    byId("team-status").textContent = "Added on a new line. Type a name in front of it if you like, then press Combine.";
+  });
+
+  byId("team-example").addEventListener("click", function () {
+    byId("team-links").value = Data.EXAMPLE.people
+      .map(function (person) {
+        return person[0] + " " + person[1];
+      })
+      .join("\n");
+    combinePasted();
+    byId("team-status").textContent = "Three made-up people loaded and combined. The results are below.";
+  });
+
+  byId("team-clear").addEventListener("click", function () {
+    team = null;
+    renderTeam();
+    byId("team-links").value = "";
+    byId("team-status").textContent = "Combined answers removed.";
+    byId("team-combine").focus();
+  });
+
+  byId("team-copy").addEventListener("click", function () {
+    if (team === null) return;
+    copyText(Report.buildTeamSummary(team, context()), "Combined summary copied.", "Copy this summary by hand", "team-");
+  });
+
+  byId("team-csv").addEventListener("click", function () {
+    if (team === null) return;
+    var teamRows = Report.buildTeamCsvRows(team, context());
+    saveFile("\ufeff" + Csv.serialize(teamRows), "text/csv;charset=utf-8", TEAM_NAME, "Saved " + TEAM_NAME + ".", "team-copy-status");
   });
 
   byId("print").addEventListener("click", function () {

@@ -540,6 +540,7 @@ a {
   font-size: 0.9rem;
 }
 
+.field textarea,
 .copy-box textarea {
   display: block;
   width: 100%;
@@ -552,6 +553,29 @@ a {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85rem;
   resize: vertical;
+}
+
+/* Several people's answers side by side. The table of counts is wide, so it
+   scrolls inside its own box and never pushes the page sideways. */
+.team > h2 {
+  margin-bottom: 1rem;
+}
+
+.team-counts {
+  font-size: 0.8rem;
+}
+
+.team-counts th:first-child {
+  min-width: 11rem;
+}
+
+.team-counts .disagree th,
+.team-counts .disagree td {
+  font-weight: 650;
+}
+
+.team-who {
+  color: var(--muted);
 }
 
 /* Shown only once guard.js confirms the page is not inside another site's frame. */
@@ -663,8 +687,21 @@ main {
     gap: 0.25rem;
   }
 
-  #results-title {
+  #results-title,
+  #team-title {
     display: none;
+  }
+
+  .team {
+    margin-top: 0.8rem;
+  }
+
+  .team-counts {
+    font-size: 8pt;
+  }
+
+  .team-counts th:first-child {
+    min-width: 0;
   }
 
   .gap-area {

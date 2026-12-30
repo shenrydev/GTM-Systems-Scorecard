@@ -23,6 +23,10 @@
   // Gaps go into the 90 day plan three at a time.
   var PLAN_SIZE = 3;
 
+  // How few and how many people's answers can be combined.
+  var MIN_PEOPLE = 2;
+  var MAX_PEOPLE = 12;
+
   // Turns anything into a valid answer or null. Only the exact values above pass.
   function normalizeAnswer(value) {
     if (value === 0 || value === 1 || value === 2 || value === 3) return value;
@@ -250,12 +254,122 @@
     return out;
   }
 
+  // The lowest and highest of a list of whole percents, with nulls left out.
+  function rangeOf(percents) {
+    var scored = percents.filter(function (percent) {
+      return percent !== null;
+    });
+    if (scored.length === 0) return { low: null, high: null, spread: null, scored: 0 };
+    var low = Math.min.apply(null, scored);
+    var high = Math.max.apply(null, scored);
+    return { low: low, high: high, spread: high - low, scored: scored.length };
+  }
+
+  // The six answers a person can give, in the order they are counted and shown.
+  var ANSWER_ORDER = [0, 1, 2, 3, NOT_SURE, NOT_APPLICABLE];
+
+  // Sets several people's answers to the same questions side by side.
+  // `runs` is a list of { label, answers }, between MIN_PEOPLE and MAX_PEOPLE
+  // long. Returns null for anything else.
+  //   For each question: how many people gave each answer, and who.
+  //   People disagree on a question when two or more of them answered it and
+  //   they did not all give the same answer. "Not sure" and "Does not apply"
+  //   each count as an answer. A blank is not an answer.
+  //   The gap in points on a question is the highest minus the lowest among
+  //   the answers that count. "Not sure" counts as 0. "Does not apply" is left out.
+  //   Disagreements are listed widest gap in points first, then in question order.
+  //   For each area and overall: the lowest and highest score among the people who have one.
+  function combine(areas, questions, runs) {
+    if (!Array.isArray(runs) || runs.length < MIN_PEOPLE || runs.length > MAX_PEOPLE) return null;
+    var people = runs.map(function (run, position) {
+      var result = score(areas, questions, run && run.answers);
+      var label = run && typeof run.label === "string" && run.label !== "" ? run.label : "Person " + (position + 1);
+      return { label: label, answers: result.answers, overall: side(result.overall), areas: result.areas.map(side) };
+    });
+
+    var out = { people: people };
+    out.overall = rangeOf(
+      people.map(function (person) {
+        return person.overall.percent;
+      })
+    );
+    out.areas = areas.map(function (area, index) {
+      var range = rangeOf(
+        people.map(function (person) {
+          return person.areas[index].percent;
+        })
+      );
+      range.id = area.id;
+      range.name = area.name;
+      return range;
+    });
+    var areaById = {};
+    out.areas.forEach(function (area) {
+      areaById[area.id] = area;
+    });
+
+    out.questions = questions.map(function (question, index) {
+      var groups = ANSWER_ORDER.map(function (answer) {
+        return { answer: answer, labels: [] };
+      });
+      var blank = 0;
+      var points = [];
+      people.forEach(function (person) {
+        var answer = person.answers[index];
+        if (answer === null) {
+          blank++;
+          return;
+        }
+        groups[ANSWER_ORDER.indexOf(answer)].labels.push(person.label);
+        var counted = countedPoints(answer);
+        if (counted !== null) points.push(counted);
+      });
+      var given = groups.filter(function (group) {
+        return group.labels.length > 0;
+      });
+      var low = points.length ? Math.min.apply(null, points) : null;
+      var high = points.length ? Math.max.apply(null, points) : null;
+      return {
+        index: index,
+        question: question,
+        area: areaById[question.area],
+        answers: people.map(function (person) {
+          return person.answers[index];
+        }),
+        counts: groups.map(function (group) {
+          return group.labels.length;
+        }),
+        groups: given,
+        blank: blank,
+        answered: people.length - blank,
+        disagree: given.length > 1,
+        low: low,
+        high: high,
+        spread: low === null ? 0 : high - low,
+      };
+    });
+    out.disagreements = out.questions
+      .filter(function (entry) {
+        return entry.disagree;
+      })
+      .sort(function (a, b) {
+        return b.spread - a.spread || a.index - b.index;
+      });
+    out.agreed = out.questions.filter(function (entry) {
+      return entry.answered >= MIN_PEOPLE && !entry.disagree;
+    }).length;
+    return out;
+  }
+
   var api = {
     MAX_POINTS: MAX_POINTS,
     NOT_SURE: NOT_SURE,
     NOT_APPLICABLE: NOT_APPLICABLE,
     LEVELS: LEVELS,
     PLAN_SIZE: PLAN_SIZE,
+    MIN_PEOPLE: MIN_PEOPLE,
+    MAX_PEOPLE: MAX_PEOPLE,
+    ANSWER_ORDER: ANSWER_ORDER,
     normalizeAnswer: normalizeAnswer,
     normalizeAnswers: normalizeAnswers,
     levelFor: levelFor,
@@ -265,6 +379,7 @@
     score: score,
     plan: plan,
     compare: compare,
+    combine: combine,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardScore = api;

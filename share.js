@@ -17,6 +17,10 @@
   var MAX_LENGTH = 200;
   // Pasted text longer than this is not even looked at.
   var MAX_PASTED = 2048;
+  // Text holding several runs, one on each line, longer than this is not even looked at.
+  var MAX_LINES_TEXT = 30000;
+  // The longest a name in front of a run may be.
+  var MAX_LABEL = 40;
 
   function encode(answers) {
     return (
@@ -67,7 +71,54 @@
     return decode(trimmed.slice(at), count);
   }
 
-  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted };
+  // Removes the spaces, tabs and other blank characters around a piece of text.
+  function trimBlank(text) {
+    return text.replace(/^[\s\u0000-\u001f\u007f\u0085]+|[\s\u0000-\u001f\u007f\u0085]+$/g, "");
+  }
+
+  // Reads several runs out of pasted text, one on each line, for combining
+  // several people's answers. A line is an optional name, then a share link or
+  // the part from "a=" on, with a space between them. A ":" , "," or "=" after
+  // the name is dropped. Blank lines are skipped.
+  //
+  // Returns { runs: [{ label, answers }] } or { error, line }. One bad line
+  // refuses the whole text, so a set is never built from part of a paste:
+  //   "long"   the text is over MAX_LINES_TEXT characters, and was not read
+  //   "few"    fewer than `min` lines
+  //   "many"   more than `max` lines
+  //   "link"   a line whose last word is not a well formed set of answers
+  //   "empty"  a line whose link has no answers in it
+  //   "label"  a line whose name is over MAX_LABEL characters or holds a control character
+  // The link goes through decodePasted above, so the same rules apply. The
+  // name is passed on as plain text for the caller to place as text. An
+  // unnamed line gets an empty label.
+  function decodeLines(text, count, min, max) {
+    if (typeof text !== "string" || text.length > MAX_LINES_TEXT) return { error: "long", line: 0 };
+    if (!(min >= 1) || !(max >= min)) return { error: "few", line: 0 };
+    var lines = text.split(/\r\n|\r|\n/).filter(function (line) {
+      return trimBlank(line) !== "";
+    });
+    if (lines.length < min) return { error: "few", line: 0 };
+    if (lines.length > max) return { error: "many", line: 0 };
+    var runs = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = trimBlank(lines[i]);
+      var cutAt = Math.max(line.lastIndexOf(" "), line.lastIndexOf("\t"));
+      var link = line.slice(cutAt + 1);
+      var label = trimBlank(line.slice(0, cutAt + 1)).replace(/[ \t]*[:,=]$/, "").replace(/[ \t]+/g, " ");
+      var answers = decodePasted(link, count);
+      if (answers === null) return { error: "link", line: i + 1 };
+      var any = answers.some(function (answer) {
+        return answer !== null;
+      });
+      if (!any) return { error: "empty", line: i + 1 };
+      if (label.length > MAX_LABEL || /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(label)) return { error: "label", line: i + 1 };
+      runs.push({ label: label, answers: answers });
+    }
+    return { runs: runs };
+  }
+
+  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted, MAX_LINES_TEXT: MAX_LINES_TEXT, MAX_LABEL: MAX_LABEL, decodeLines: decodeLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardShare = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

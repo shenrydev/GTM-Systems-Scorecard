@@ -30,6 +30,7 @@ QUESTIONS.forEach((question) => {
 });
 Object.keys(TOOLS).forEach((id) => texts.push([`tool ${id}`, TOOLS[id].name]));
 texts.push(["example company", EXAMPLE.company]);
+EXAMPLE.people.forEach((person, index) => texts.push(["example person " + (index + 1), person[0]]));
 
 test("there are six areas, in the stated order", () => {
   assert.deepEqual(

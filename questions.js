@@ -529,6 +529,14 @@
       3, 0, 1, 1, 2,
       0, "n", 1, 0, 2,
     ],
+    // Three made-up people at the same made-up company, for trying "Combine
+    // several people's answers". Each is a name and the answers part of a
+    // share link. The first is the example above.
+    people: [
+      ["Ops lead", "a=12101310022123112n1x301120n102"],
+      ["Sales lead", "a=12101330023123212n1x301n20n001"],
+      ["Marketing lead", "a=2210031002212310211x30112nn103"],
+    ],
   };
 
   var api = { AREAS: AREAS, TOOLS: TOOLS, QUESTIONS: QUESTIONS, EXAMPLE: EXAMPLE };
