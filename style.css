@@ -442,7 +442,7 @@ thead th {
 
 /* One small line for each score across several runs, oldest on the left. */
 .line {
-  height: 1.8rem;
+  height: 2.4rem;
 }
 
 .line-path {
@@ -633,6 +633,15 @@ a {
 
 .team-who {
   color: var(--muted);
+}
+
+#team-results,
+#history-results {
+  margin-top: 1rem;
+}
+
+.help + .body {
+  margin-top: 0.75rem;
 }
 
 /* Shown only once guard.js confirms the page is not inside another site's frame. */
