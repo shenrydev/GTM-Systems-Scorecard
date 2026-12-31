@@ -2277,7 +2277,7 @@ test("the combined link is only built when its button is pressed, by one functio
 // docs cannot drift from what the page does.
 const readme = read("README.md");
 
-test("the README lists the other sixteen tools, gives no count of the series, and links only known places", () => {
+test("the README lists the other seventeen tools, gives no count of the series, and links only known places", () => {
   assert.match(readme, /This is one of a series of open source tools\./);
   const start = readme.indexOf("## More free GTM tools");
   const table = readme.slice(start, readme.indexOf("## Contributing"));
@@ -2303,9 +2303,10 @@ test("the README lists the other sixteen tools, gives no count of the series, an
       ["https://seankhenry.com/tools/call-transcript-to-crm-notes", "call-transcript-to-crm-notes"],
       ["https://seankhenry.com/tools/sales-capacity-planner", "sales-capacity-planner"],
       ["https://seankhenry.com/tools/cac-payback-ltv-calculator", "cac-payback-ltv-calculator"],
+      ["https://seankhenry.com/tools/sales-commission-calculator", "sales-commission-calculator"],
     ]
   );
-  assert.equal(rows.length, 16);
+  assert.equal(rows.length, 17);
   // Every tool a gap can link to is in the table, and the scorecard itself is not.
   const sites = rows.map((row) => row.match(/\]\((https:\/\/seankhenry\.com\/tools\/[a-z-]+)\)/)[1]);
   Object.keys(TOOLS).forEach((id) => assert.ok(sites.includes(TOOLS[id].url), id));
