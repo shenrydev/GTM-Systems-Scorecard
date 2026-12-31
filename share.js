@@ -11,7 +11,8 @@
 //   &e=       one character for each question: s, m or l, or - for not set
 //   &o=       one character for each question: which name owns it, or - for nobody
 //   &n=       the names, each one packed so it holds only letters, digits, _ % and -
-// Anything that is not exactly that is ignored whole.
+// A combined set of several people's answers has a format of its own, "t=".
+// Anything that is not exactly one of these is ignored whole.
 (function (root) {
   "use strict";
 
@@ -27,6 +28,8 @@
   var MAX_LABEL = 40;
   // The longest an owner's name may be.
   var MAX_OWNER = 40;
+  // A fragment holding a combined set longer than this is not even looked at.
+  var MAX_TEAM_LENGTH = 2000;
   // The characters a packed name is made of.
   var NAME = "[A-Za-z0-9_%-]+";
   var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
@@ -278,7 +281,64 @@
     return { runs: runs };
   }
 
-  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted, MAX_LINES_TEXT: MAX_LINES_TEXT, MAX_LABEL: MAX_LABEL, decodeLines: decodeLines, MAX_OWNER: MAX_OWNER, cleanName: cleanName, decodeNotes: decodeNotes, encodeWithNotes: encodeWithNotes };
+  // Packs a combined set of several people's answers into the part of a
+  // link after the "#". The format is "t=", then "l" for the lowest answer
+  // given or "c" for the most common, then for each person ";", one
+  // character for each question as above, and optionally ":" and a packed name.
+  // `runs` is a list of { label, answers }. The names are left out when the
+  // text would be over MAX_TEAM_LENGTH with its "#" or a name cannot be
+  // packed. Returns { text, names, left }: whether the text holds names and
+  // whether names were left out.
+  function encodeTeam(rule, runs) {
+    var head = "t=" + (rule === "common" ? "c" : "l");
+    var bare = head;
+    var named = head;
+    var any = false;
+    var fits = true;
+    runs.forEach(function (run) {
+      var body = ";" + encode(run.answers).slice(PREFIX.length);
+      var label = cleanName(run.label, MAX_LABEL);
+      var packed = label === "" ? "" : packName(label);
+      if (packed === null) fits = false;
+      if (packed) any = true;
+      bare += body;
+      named += body + (packed ? ":" + packed : "");
+    });
+    if (!any) return { text: bare, names: false, left: false };
+    if (fits && named.length + 1 <= MAX_TEAM_LENGTH) return { text: named, names: true, left: false };
+    return { text: bare, names: false, left: true };
+  }
+
+  // Reads a combined set back. Returns { rule, runs: [{ label, answers }] },
+  // or null when the text is not exactly the format above for `count`
+  // questions and between `min` and `max` people, each with at least one
+  // answer. A leading "#" is allowed. `rule` is "lowest" or "common". Each
+  // answer is one of seven fixed values. A name is passed on as plain text
+  // for the caller to place as text, and is "" when the person has none.
+  function decodeTeam(fragment, count, min, max) {
+    if (typeof fragment !== "string" || !(count > 0) || count > MAX_LENGTH) return null;
+    if (fragment.length > MAX_TEAM_LENGTH || !(min >= 1) || !(max >= min)) return null;
+    var text = fragment.charAt(0) === "#" ? fragment.slice(1) : fragment;
+    if (!/^t=[lc];/.test(text)) return null;
+    var pieces = text.slice(4).split(";");
+    if (pieces.length < min || pieces.length > max) return null;
+    var runs = [];
+    for (var i = 0; i < pieces.length; i++) {
+      var body = pieces[i].slice(0, count);
+      var rest = pieces[i].slice(count);
+      if (body.length !== count || !/^[0-3nx-]+$/.test(body) || /^-+$/.test(body)) return null;
+      var label = "";
+      if (rest !== "") {
+        if (rest.charAt(0) !== ":") return null;
+        label = unpackName(rest.slice(1), MAX_LABEL);
+        if (label === null) return null;
+      }
+      runs.push({ label: label, answers: answersOf(body) });
+    }
+    return { rule: text.charAt(2) === "c" ? "common" : "lowest", runs: runs };
+  }
+
+  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted, MAX_LINES_TEXT: MAX_LINES_TEXT, MAX_LABEL: MAX_LABEL, decodeLines: decodeLines, MAX_OWNER: MAX_OWNER, MAX_TEAM_LENGTH: MAX_TEAM_LENGTH, cleanName: cleanName, decodeNotes: decodeNotes, encodeWithNotes: encodeWithNotes, encodeTeam: encodeTeam, decodeTeam: decodeTeam };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardShare = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

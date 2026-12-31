@@ -23,6 +23,7 @@
   var CSV_NAME = "gtm-systems-scorecard-results.csv";
   var PLAN_NAME = "gtm-systems-scorecard-90-day-plan.md";
   var TEAM_NAME = "gtm-systems-scorecard-combined-answers.csv";
+  var TEAM_PLAN_NAME = "gtm-systems-scorecard-combined-90-day-plan.md";
 
   var lastResult = null;
   // The answers of an earlier run to compare against, or null. They come from
@@ -493,7 +494,7 @@
   }
 
   // Every download is built in the browser and saved straight to the device.
-  // The file name is always one of the three fixed names above.
+  // The file name is always one of the four fixed names above.
   function saveFile(text, type, fileName, doneMessage, statusId) {
     statusId = statusId === "team-copy-status" ? statusId : "copy-status";
     try {
@@ -521,6 +522,59 @@
     return node;
   }
 
+  // The one set of answers made from the combined set, by the rule picked:
+  // { people, rule, result }, where `result` is that set scored like any
+  // other. The rule is one of two fixed words, whatever the field holds.
+  function teamCombined() {
+    var rule = byId("team-rule-pick").value === "common" ? "common" : "lowest";
+    return { people: team.people.length, rule: rule, result: Score.score(AREAS, QUESTIONS, Score.combineAnswers(team, rule)) };
+  }
+
+  // What the combined summary, CSV and plan are built from. The efforts,
+  // owners and earlier run belong to the answers on the page, so they stay out.
+  function teamContext() {
+    var built = context();
+    built.combined = teamCombined();
+    built.notes = null;
+    built.comparison = null;
+    return built;
+  }
+
+  // The combined set as one set of answers: the rule in words, its score,
+  // its area scores and its top three gaps. Redrawn when the rule is changed.
+  function renderTeamCombined() {
+    ["team-combined-rows", "team-combined-top"].forEach(function (id) {
+      empty(byId(id));
+    });
+    byId("team-combined-rule").textContent = "";
+    byId("team-combined-overall").textContent = "";
+    byId("team-link-status").textContent = "";
+    if (team === null) return;
+    var combined = teamCombined();
+    byId("team-combined-rule").textContent = Report.combineRule(combined.rule).text;
+    byId("team-combined-overall").textContent = Report.combinedOverallText(combined);
+    combined.result.areas.forEach(function (area) {
+      var row = make("tr");
+      cell(row, "th", area.name, "row");
+      cell(row, "td", area.percent === null ? "No score yet" : area.percent + "%");
+      cell(row, "td", area.level ? area.level.name : "");
+      byId("team-combined-rows").appendChild(row);
+    });
+    byId("team-combined-top-title").hidden = combined.result.topThree.length === 0;
+    combined.result.topThree.forEach(function (gap) {
+      var item = make("li", "gap");
+      var title = make("p", "gap-title");
+      title.appendChild(make("strong", "", gap.question.text));
+      title.appendChild(make("span", "gap-area", " " + gap.area.name));
+      item.appendChild(title);
+      var row = make("p");
+      row.appendChild(make("span", "gap-label", "Combined answer: "));
+      row.appendChild(document.createTextNode(Score.answerText(gap.question, gap.answer)));
+      item.appendChild(row);
+      byId("team-combined-top").appendChild(item);
+    });
+  }
+
   // The combined answers: each person's score, the range in each area, the
   // questions where people disagree with who said what, and the count of each
   // answer to every question. A name is typed text and is only ever placed
@@ -538,6 +592,7 @@
     byId("team-overall").textContent = shown ? Report.teamOverallText(team) : "";
     byId("team-range-note").textContent = shown ? Report.TEAM_RANGE_NOTE : "";
     byId("team-rule").textContent = shown && team.disagreements.length > 0 ? Report.TEAM_RULE : "";
+    renderTeamCombined();
     if (!shown) return;
 
     team.people.forEach(function (person) {
@@ -743,22 +798,56 @@
   // A fragment that is not a well formed set of answers is left alone and
   // ignored. The link's answers replace whatever was on the page, so an
   // earlier run being compared and the example's name go with them.
+  // Takes whatever a link held out of the address once it has been read.
+  function cleanAddress() {
+    try {
+      history.replaceState(null, "", location.href.split("#")[0]);
+    } catch (error) {
+      // Some browsers refuse this for local files. The tool still works.
+    }
+  }
+
+  // Loads a combined set from a link made by "Copy link to this combined
+  // set". The fragment goes through a strict reader of its own. What it
+  // hands back is written into the box as the same lines a person would
+  // paste, and then read again by the reader every paste goes through, so a
+  // set from a link is checked twice and built the same way. The answers on
+  // the page are left alone. Returns "team", or false when it is not one.
+  function readTeamLink(fragment) {
+    var read = Share.decodeTeam(fragment, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);
+    if (read === null) return false;
+    byId("team-links").value = read.runs
+      .map(function (run) {
+        return (run.label === "" ? "" : run.label + " ") + Share.encode(run.answers);
+      })
+      .join("\n");
+    byId("team-rule-pick").value = read.rule === "common" ? "common" : "lowest";
+    combinePasted();
+    cleanAddress();
+    byId("team").scrollIntoView();
+    return "team";
+  }
+
+  // Returns "answers" for a link with a set of answers, "team" for a link
+  // with a combined set, and false for anything else, which is left alone.
   function readHash() {
     var fragment = location.hash;
     var answers = Share.decode(fragment, QUESTIONS.length);
-    if (answers === null) return false;
+    if (answers === null) return readTeamLink(fragment);
     linkDropped = dropEarlier();
     dropExampleName();
     applyAnswers(answers);
     // The efforts and owners come through the same strict reader. A link
     // with none takes away any that were set on the page.
     setNotes(Share.decodeNotes(fragment, QUESTIONS.length));
-    try {
-      history.replaceState(null, "", location.href.split("#")[0]);
-    } catch (error) {
-      // Some browsers refuse this for local files. The tool still works.
-    }
-    return true;
+    cleanAddress();
+    return "answers";
+  }
+
+  // What to say at the top of the page once a link has been read.
+  function linkMessage(kind) {
+    if (kind === "team") return "Combined answers loaded from the link. They are in \"Combine several people's answers\" below.";
+    return "Answers loaded from the link." + (linkDropped ? " The comparison was removed." : "");
   }
 
   // Reads the pasted link with the same strict reader a shared link goes
@@ -799,12 +888,15 @@
   render();
   renderTeam();
   renderTrend();
-  if (opened) setStatus("start-status", "Answers loaded from the link.");
+  linkDropped = false;
+  if (opened) setStatus("start-status", linkMessage(opened));
 
   window.addEventListener("hashchange", function () {
-    if (readHash()) {
+    linkDropped = false;
+    var kind = readHash();
+    if (kind) {
       render();
-      setStatus("start-status", "Answers loaded from the link." + (linkDropped ? " The comparison was removed." : ""));
+      setStatus("start-status", linkMessage(kind));
     }
   });
 
@@ -937,13 +1029,41 @@
 
   byId("team-copy").addEventListener("click", function () {
     if (team === null) return;
-    copyText(Report.buildTeamSummary(team, context()), "Combined summary copied.", "Copy this summary by hand", "team-");
+    copyText(Report.buildTeamSummary(team, teamContext()), "Combined summary copied.", "Copy this summary by hand", "team-");
   });
 
   byId("team-csv").addEventListener("click", function () {
     if (team === null) return;
-    var teamRows = Report.buildTeamCsvRows(team, context());
+    var teamRows = Report.buildTeamCsvRows(team, teamContext());
     saveFile("\ufeff" + Csv.serialize(teamRows), "text/csv;charset=utf-8", TEAM_NAME, "Saved " + TEAM_NAME + ".", "team-copy-status");
+  });
+
+  byId("team-rule-pick").addEventListener("change", renderTeamCombined);
+
+  // The 90 day plan of the one combined set of answers, by rank alone.
+  byId("team-plan").addEventListener("click", function () {
+    if (team === null) return;
+    var built = teamContext();
+    var planText = Report.buildPlan(built.combined.result, Score.plan(built.combined.result.gaps), built);
+    saveFile(planText, "text/markdown;charset=utf-8", TEAM_PLAN_NAME, "Saved " + TEAM_PLAN_NAME + ".", "team-copy-status");
+  });
+
+  // A link that opens the page with this combined set and the rule picked.
+  // It is only built when this button is pressed. The names are left out
+  // when they do not fit the link's fixed length.
+  byId("team-link").addEventListener("click", function () {
+    if (team === null) return;
+    var packed = Share.encodeTeam(
+      teamCombined().rule,
+      team.people.map(function (person) {
+        return { label: person.label, answers: person.answers };
+      })
+    );
+    copyText(location.href.split("#")[0] + "#" + packed.text, "Link to the combined set copied.", "Copy this link by hand", "team-");
+    // Said in a line that stays, since a link that leaves something out should not do so quietly.
+    byId("team-link-status").textContent = packed.left
+      ? "The link was copied without the names. They did not fit in it, so the people will be numbered instead. Anyone with the link can see every person's answers."
+      : "Anyone with the link can see every person's answers" + (packed.names ? " and the names beside them." : ".");
   });
 
   byId("history-show").addEventListener("click", showPastedRuns);

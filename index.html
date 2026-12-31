@@ -270,6 +270,36 @@
           </div>
           <p class="help" id="team-range-note"></p>
 
+          <h3 id="team-combined-title">One combined set of answers</h3>
+          <div class="field no-print">
+            <label for="team-rule-pick">How to combine the answers to a question</label>
+            <select id="team-rule-pick" aria-describedby="team-combined-rule">
+              <option value="lowest">Lowest answer given</option>
+              <option value="common">Most common answer</option>
+            </select>
+          </div>
+          <p class="help" id="team-combined-rule"></p>
+          <p class="body" id="team-combined-overall"></p>
+          <div class="table-wrap">
+            <table id="team-combined" aria-labelledby="team-combined-title">
+              <thead>
+                <tr>
+                  <th scope="col">Area</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Level</th>
+                </tr>
+              </thead>
+              <tbody id="team-combined-rows"></tbody>
+            </table>
+          </div>
+          <h4 id="team-combined-top-title">Top three to fix first, from the combined answers</h4>
+          <ol id="team-combined-top" class="gaps" aria-labelledby="team-combined-top-title"></ol>
+          <div class="actions no-print">
+            <button type="button" id="team-plan" class="button">Download 90 day plan from the combined answers</button>
+            <button type="button" id="team-link" class="button">Copy link to this combined set</button>
+            <span id="team-link-status" class="help" role="status"></span>
+          </div>
+
           <h3 id="team-disagree-title">Where people disagree</h3>
           <p class="help" id="team-rule"></p>
           <p class="body" id="team-agree" hidden>Nobody disagrees on a question that two or more people answered.</p>

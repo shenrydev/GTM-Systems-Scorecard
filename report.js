@@ -268,10 +268,38 @@
     return lines.join("\n") + "\n";
   }
 
+  // The two rules for turning several people's answers into one, in words.
+  var COMBINE_RULES = {
+    lowest: {
+      name: "Lowest answer given",
+      text:
+        "Each question takes the lowest answer anyone gave. Not sure counts as 0 points, and a level statement is used ahead of Not sure when both score 0. " +
+        "Does not apply is used only when everyone who answered gave it. A question nobody answered stays blank.",
+    },
+    common: {
+      name: "Most common answer",
+      text:
+        "Each question takes the answer most people gave. A tie goes to the lower answer, with a level statement ahead of Not sure when both score 0, " +
+        "and Does not apply loses any tie. A question nobody answered stays blank.",
+    },
+  };
+
+  function combineRule(rule) {
+    return rule === "common" ? COMBINE_RULES.common : COMBINE_RULES.lowest;
+  }
+
+  // The line that says a result is one set of answers made from several people's.
+  function combinedText(combined) {
+    var rule = combineRule(combined.rule);
+    return "These are the combined answers of " + people(combined.people) + ". Rule: " + rule.name.toLowerCase() + ". " + rule.text;
+  }
+
   // The 90 day plan. `planned` is what plan() returned. `context` may also
-  // hold { notes, efforts } for the effort and owner set on each gap.
+  // hold { notes, efforts } for the effort and owner set on each gap, and
+  // { combined: { people, rule } } when the answers are a combined set.
   function buildPlan(result, planned, context) {
     var lines = [heading("90 day plan from the " + TITLE, context.company), ""];
+    if (context.combined) lines.push(combinedText(context.combined), "");
     var smallFirst = planned.order === "effort";
     lines.push(
       "Built from " + result.overall.answered + " of " + result.overall.total + " questions answered. Overall score: " +
@@ -438,6 +466,37 @@
     });
   }
 
+  var COMBINED_TITLE = "One combined set of answers";
+  var COMBINED_CSV_HEADERS = ["Combined answer", "Combined by"];
+
+  // The score of the one set of answers made from several people's, as one line.
+  function combinedOverallText(combined) {
+    var result = combined.result;
+    return (
+      "Combined overall score: " + scoreText(result.overall) + ", from " + result.overall.answered + " of " + result.overall.total +
+      " questions. " + result.gaps.length + (result.gaps.length === 1 ? " gap." : " gaps.")
+    );
+  }
+
+  // The part of the combined summary about the one set of answers made from
+  // them all. `combined` is { people, rule, result }, where `result` is what
+  // score() returned for the combined answers.
+  function combinedLines(combined) {
+    var result = combined.result;
+    var lines = ["", "### " + COMBINED_TITLE, "", combinedText(combined), "", combinedOverallText(combined), ""];
+    lines.push("| Area | Score | Level |", "| --- | --- | --- |");
+    result.areas.forEach(function (area) {
+      lines.push("| " + esc(area.name) + " | " + percentText(area.percent) + " | " + (area.level ? esc(area.level.name) : "") + " |");
+    });
+    if (result.topThree.length > 0) {
+      lines.push("", "**Top three to fix first, from the combined answers**", "");
+      result.topThree.forEach(function (gap) {
+        lines.push(gap.rank + ". **" + esc(gap.question.text) + "** (" + esc(gap.area.name) + ")");
+      });
+    }
+    return lines;
+  }
+
   // The Markdown summary of a combined set. `team` is what combine() in
   // score.js returned. The names are typed text, so each goes through the
   // same escape as the company name.
@@ -460,6 +519,7 @@
       );
     });
     lines.push("", TEAM_RANGE_NOTE);
+    if (context.combined) lines = lines.concat(combinedLines(context.combined));
 
     lines.push("", "### Where people disagree", "");
     if (team.disagreements.length === 0) {
@@ -505,8 +565,11 @@
         return TEAM_ANSWER_PREFIX + cleanCompany(person.label);
       })
     );
+    // With one combined set of answers, two more columns go last of all.
+    var combined = context.combined || null;
+    if (combined) header = header.concat(COMBINED_CSV_HEADERS);
     var rows = [header];
-    team.questions.forEach(function (entry) {
+    team.questions.forEach(function (entry, position) {
       var row = [company, entry.area.name, entry.area.low === null ? "" : entry.area.low, entry.area.high === null ? "" : entry.area.high];
       row.push(entry.question.text, entry.answered);
       row = row.concat(entry.counts, [entry.blank]);
@@ -514,6 +577,7 @@
       entry.answers.forEach(function (answer) {
         row.push(context.answerText(entry.question, answer));
       });
+      if (combined) row.push(context.answerText(entry.question, combined.result.answers[position]), combineRule(combined.rule).name);
       rows.push(row);
     });
     return rows;
@@ -636,6 +700,12 @@
     cleanOwner: function (value) {
       return cleanText(value, MAX_OWNER);
     },
+    COMBINE_RULES: COMBINE_RULES,
+    combineRule: combineRule,
+    combinedText: combinedText,
+    COMBINED_TITLE: COMBINED_TITLE,
+    COMBINED_CSV_HEADERS: COMBINED_CSV_HEADERS,
+    combinedOverallText: combinedOverallText,
     SINCE_TITLE: SINCE_TITLE,
     SINCE_UNITS: SINCE_UNITS,
     SINCE_LISTS: SINCE_LISTS,

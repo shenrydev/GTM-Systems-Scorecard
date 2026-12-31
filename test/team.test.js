@@ -477,3 +477,269 @@ test("the combined text claims no cause, no size of effect and no comparison wit
   assert.doesNotMatch(text, /industry|typical|on average|most companies|best in class|top quartile|\$\d|revenue (lift|gain)/i);
   assert.equal(text.match(/benchmark/g).length, 1);
 });
+
+// One combined set of answers, the plan made from it, and the link that
+// carries the whole combined set.
+
+const TOOLS = require("../questions.js").TOOLS;
+const one = (rule, ...sets) => S.combineAnswers(small(...sets), rule);
+const combinedOf = (rule) => ({ people: team.people.length, rule, result: S.score(AREAS, QUESTIONS, S.combineAnswers(team, rule)) });
+const fullContext = (rule) => ({ company: "", tools: TOOLS, levels: S.LEVELS, answerText: S.answerText, combined: combinedOf(rule) });
+const TEAM_LINK = "t=l;12101310022123112n1x301120n102:Ops%20lead;12101330023123212n1x301n20n001:Sales%20lead;2210031002212310211x30112nn103:Marketing%20lead";
+
+test("there are two rules, and anything else counts as the lowest answer given", () => {
+  assert.deepEqual(S.COMBINE_RULES, ["lowest", "common"]);
+  const lowest = S.combineAnswers(team, "lowest");
+  [undefined, null, "", "LOWEST", "most", 1, {}, "__proto__"].forEach((rule) => assert.deepEqual(S.combineAnswers(team, rule), lowest));
+  assert.notDeepEqual(S.combineAnswers(team, "common"), lowest);
+  [undefined, null, {}, [], "team", { questions: "x" }].forEach((value) => assert.equal(S.combineAnswers(value, "lowest"), null));
+});
+
+test("lowest answer given takes the lowest level anyone picked", () => {
+  assert.deepEqual(one("lowest", [3, 2, 1, 0], [2, 2, 3, 3], [3, 1, 2, 1]), [2, 1, 1, 0]);
+  assert.deepEqual(one("lowest", [3, 3, 3, 3], [3, 3, 3, 3]), [3, 3, 3, 3]);
+});
+
+test("under lowest, Not sure counts as 0 and gives way to a level statement that also scores 0", () => {
+  // Not sure beside higher levels wins, since it scores 0.
+  assert.deepEqual(one("lowest", ["n", 2, 3, 1], [3, "n", "n", "n"]), ["n", "n", "n", "n"]);
+  // Not sure beside the lowest level: the statement is used.
+  assert.deepEqual(one("lowest", ["n", 0, "n", "n"], [0, "n", "n", 0], ["n", "n", "n", 3]), [0, 0, "n", 0]);
+});
+
+test("under lowest, Does not apply is used only when everyone who answered gave it", () => {
+  assert.deepEqual(one("lowest", ["x", "x", "x", "x"], ["x", 3, "n", null], ["x", "x", 2, null]), ["x", 3, "n", "x"]);
+});
+
+test("a question nobody answered stays blank under both rules, and a blank is not an answer", () => {
+  ["lowest", "common"].forEach((rule) => {
+    assert.deepEqual(one(rule, [null, null, 2, null], [null, 3, null, null]), [null, 3, 2, null]);
+    assert.deepEqual(one(rule, [null, null, null, null], [null, null, null, null]), [null, null, null, null]);
+  });
+});
+
+test("most common answer takes the answer most people gave", () => {
+  assert.deepEqual(one("common", [3, 0, "n", "x"], [3, 0, "n", "x"], [0, 3, 2, 1]), [3, 0, "n", "x"]);
+  assert.deepEqual(one("common", [2, 2, 2, 2], [2, 2, 2, 2], [2, 2, 2, 2]), [2, 2, 2, 2]);
+});
+
+test("under most common, a tie goes to the lower answer and Does not apply loses any tie", () => {
+  assert.deepEqual(one("common", [3, 1, "n", "x"], [2, 3, 0, 3]), [2, 1, 0, 3]);
+  assert.deepEqual(one("common", [3, "n", "x", "x"], [1, 1, "n", 0], [2, 2, 3, 2]), [1, "n", "n", 0]);
+  // Two against two.
+  assert.deepEqual(one("common", [3, "x", 2, 0], [3, "x", 2, 0], [1, 2, "n", "n"], [1, 2, "n", "n"]), [1, 2, "n", 0]);
+});
+
+test("each combined answer is one of the answers somebody gave to that question", () => {
+  const sets = [];
+  // A fixed run of made-up answers, so the test is the same every time.
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+  for (let round = 0; round < 40; round++) {
+    const people = 2 + (next() % 11);
+    const runs = [];
+    for (let p = 0; p < people; p++) runs.push({ label: "", answers: QUESTIONS.map(() => [0, 1, 2, 3, "n", "x", null][next() % 7]) });
+    sets.push(runs);
+  }
+  sets.forEach((runs) => {
+    const combined = S.combine(AREAS, QUESTIONS, runs);
+    ["lowest", "common"].forEach((rule) => {
+      const answers = S.combineAnswers(combined, rule);
+      assert.equal(answers.length, N);
+      answers.forEach((answer, index) => {
+        const given = runs.map((run) => run.answers[index]).filter((value) => value !== null);
+        if (given.length === 0) return assert.equal(answer, null);
+        assert.ok(given.includes(answer));
+        const points = (value) => (value === "n" ? 0 : value);
+        const counted = given.filter((value) => value !== "x");
+        if (rule === "lowest" && counted.length > 0) assert.equal(points(answer), Math.min(...counted.map(points)));
+        if (rule === "common") {
+          const count = (value) => given.filter((item) => item === value).length;
+          given.forEach((value) => assert.ok(count(answer) >= count(value)));
+        }
+      });
+    });
+  });
+});
+
+test("two people who gave the same answers combine to those answers under both rules", () => {
+  const same = S.combine(AREAS, QUESTIONS, [{ label: "", answers: EXAMPLE.answers }, { label: "", answers: EXAMPLE.answers }]);
+  assert.deepEqual(S.combineAnswers(same, "lowest"), EXAMPLE.answers);
+  assert.deepEqual(S.combineAnswers(same, "common"), EXAMPLE.answers);
+});
+
+test("the three made-up people combine to 33% by the lowest answer and 38% by the most common", () => {
+  const lowest = combinedOf("lowest").result;
+  assert.equal(Share.encode(lowest.answers), "a=12100310022123102n1x301n20n001");
+  assert.deepEqual([lowest.overall.percent, lowest.overall.level.name, lowest.overall.points, lowest.overall.available, lowest.gaps.length], [33, "Ad hoc", 29, 87, 20]);
+  assert.deepEqual(lowest.areas.map((area) => area.percent), [27, 40, 60, 25, 40, 7]);
+  const common = combinedOf("common").result;
+  assert.equal(Share.encode(common.answers), "a=12101310022123112n1x301120n101");
+  assert.deepEqual([common.overall.percent, common.overall.level.name, common.overall.points, common.overall.available, common.gaps.length], [38, "Ad hoc", 33, 87, 20]);
+  assert.deepEqual(common.areas.map((area) => area.percent), [33, 40, 60, 33, 47, 13]);
+  // Every area by the lowest answer is at or under the lowest person's score in it. The most common is not bound that way.
+  lowest.areas.forEach((area, index) => assert.ok(area.percent <= team.areas[index].low, area.name));
+  [lowest, common].forEach((result) => assert.deepEqual(result.topThree.map((gap) => gap.question.id), ["ai-written-rules", "ai-undo", "ai-approval"]));
+});
+
+test("each rule is stated in words, and the line about a combined result names the rule and the number of people", () => {
+  assert.deepEqual(Object.keys(Report.COMBINE_RULES), ["lowest", "common"]);
+  assert.equal(Report.COMBINE_RULES.lowest.name, "Lowest answer given");
+  assert.equal(Report.COMBINE_RULES.common.name, "Most common answer");
+  assert.match(Report.COMBINE_RULES.lowest.text, /^Each question takes the lowest answer anyone gave\. Not sure counts as 0 points/);
+  assert.match(Report.COMBINE_RULES.common.text, /^Each question takes the answer most people gave\. A tie goes to the lower answer/);
+  assert.equal(Report.combineRule("common"), Report.COMBINE_RULES.common);
+  ["lowest", "", undefined, "__proto__", "constructor"].forEach((rule) => assert.equal(Report.combineRule(rule), Report.COMBINE_RULES.lowest));
+  assert.equal(
+    Report.combinedText(combinedOf("common")),
+    "These are the combined answers of 3 people. Rule: most common answer. " + Report.COMBINE_RULES.common.text
+  );
+  assert.equal(Report.combinedOverallText(combinedOf("lowest")), "Combined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+  assert.equal(Report.combinedOverallText(combinedOf("common")), "Combined overall score: 38%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+});
+
+test("the 90 day plan from the combined answers says whose answers they are and by which rule, then reads like any plan", () => {
+  const built = fullContext("lowest");
+  const text = Report.buildPlan(built.combined.result, S.plan(built.combined.result.gaps), built);
+  const head = text.split("\n");
+  assert.equal(head[0], "## 90 day plan from the GTM Systems Scorecard");
+  assert.equal(head[2], "These are the combined answers of 3 people. Rule: lowest answer given. " + Report.COMBINE_RULES.lowest.text);
+  assert.equal(head[4], "Built from 30 of 30 questions answered. Overall score: 33%, Ad hoc.");
+  assert.deepEqual(head.filter((line) => line.startsWith("### ")), ["### Days 1 to 30", "### Days 31 to 60", "### Days 61 to 90", "### After day 90"]);
+  assert.equal(head.filter((line) => /^\d+\. /.test(line)).length, 20);
+  // It is the plan those answers would give on their own, with one line added.
+  const plain = Report.buildPlan(built.combined.result, S.plan(built.combined.result.gaps), Object.assign({}, built, { combined: undefined }));
+  assert.equal(text, plain.replace("\n\nBuilt from", "\n\n" + head[2] + "\n\nBuilt from"));
+  assert.doesNotMatch(text, /Ops lead|Sales lead|Marketing lead|Effort|Owner/);
+  const other = fullContext("common");
+  assert.match(Report.buildPlan(other.combined.result, S.plan(other.combined.result.gaps), other), /Rule: most common answer\. .*\n\nBuilt from 30 of 30 questions answered\. Overall score: 38%, Ad hoc\./);
+});
+
+test("the combined summary gains a section on the one combined set, and is unchanged without it", () => {
+  const before = Report.buildTeamSummary(team, context(""));
+  const after = Report.buildTeamSummary(team, fullContext("lowest"));
+  assert.doesNotMatch(before, /One combined set of answers/);
+  const added = after.slice(after.indexOf("\n### One combined set of answers"), after.indexOf("\n### Where people disagree"));
+  assert.equal(after.replace(added, ""), before);
+  assert.ok(added.includes("\nCombined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.\n"));
+  assert.ok(added.includes("| CRM data quality | 27% | Ad hoc |\n"));
+  assert.ok(added.includes("| AI and agent readiness | 7% | Ad hoc |\n"));
+  assert.ok(added.includes("**Top three to fix first, from the combined answers**\n\n1. **Is there a written rule for what an AI agent or an automation may read and change?** (AI and agent readiness)\n"));
+  assert.doesNotMatch(after, /undefined|null|NaN|\[object|\n\n\n/);
+});
+
+test("the combined CSV gains two columns last of all, and every other cell stays where it was", () => {
+  const before = Report.buildTeamCsvRows(team, context(""));
+  const after = Report.buildTeamCsvRows(team, fullContext("common"));
+  assert.deepEqual(Report.COMBINED_CSV_HEADERS, ["Combined answer", "Combined by"]);
+  assert.deepEqual(after[0], before[0].concat(["Combined answer", "Combined by"]));
+  after.forEach((row, index) => {
+    assert.equal(row.length, before[index].length + 2);
+    assert.deepEqual(row.slice(0, -2), before[index]);
+  });
+  assert.deepEqual(after[1].slice(-2), ["Duplicates are cleaned up by hand when someone complains.", "Most common answer"]);
+  assert.equal(Report.buildTeamCsvRows(team, fullContext("lowest"))[30].slice(-1)[0], "Lowest answer given");
+  Csv.serialize(after).split("\r\n").forEach((line) => assert.doesNotMatch(line, /(^|,)"?[=+\-@]/));
+});
+
+test("the three made-up people pack into a link of 137 characters and come back the same", () => {
+  const packed = Share.encodeTeam("lowest", team.people);
+  assert.deepEqual(packed, { text: TEAM_LINK, names: true, left: false });
+  assert.equal(packed.text.length, 137);
+  const read = Share.decodeTeam("#" + packed.text, N, S.MIN_PEOPLE, S.MAX_PEOPLE);
+  assert.deepEqual(Object.keys(read), ["rule", "runs"]);
+  assert.equal(read.rule, "lowest");
+  assert.deepEqual(read.runs, lines(exampleText).runs);
+  assert.deepEqual(S.combine(AREAS, QUESTIONS, read.runs), team);
+  assert.equal(Share.decodeTeam(Share.encodeTeam("common", team.people).text, N, 2, 12).rule, "common");
+  assert.equal(Share.encodeTeam("anything", team.people).text.slice(0, 4), "t=l;");
+});
+
+test("a combined set read from a link goes back through the reader for pasted lines and gives the same set", () => {
+  const read = Share.decodeTeam(TEAM_LINK, N, 2, 12);
+  const text = read.runs.map((run) => (run.label === "" ? "" : run.label + " ") + Share.encode(run.answers)).join("\n");
+  assert.equal(text, exampleText);
+  assert.deepEqual(combineText(text), team);
+});
+
+test("people with no name are left without one in the link, and twelve people fit", () => {
+  const runs = Array.from({ length: 12 }, (unused, index) => ({ label: "", answers: QUESTIONS.map(() => index % 4) }));
+  const packed = Share.encodeTeam("common", runs);
+  assert.deepEqual([packed.names, packed.left], [false, false]);
+  assert.match(packed.text, /^t=c(;[0-3]{30}){12}$/);
+  assert.equal(packed.text.length, 375);
+  assert.deepEqual(Share.decodeTeam(packed.text, N, 2, 12).runs, runs);
+});
+
+test("names that do not fit are left out of the link, and the result says so", () => {
+  assert.equal(Share.MAX_TEAM_LENGTH, 2000);
+  const long = Array.from({ length: 12 }, (unused, index) => ({ label: "田".repeat(39) + String.fromCharCode(65 + index), answers: EXAMPLE.answers }));
+  const packed = Share.encodeTeam("lowest", long);
+  assert.deepEqual([packed.names, packed.left], [false, true]);
+  assert.match(packed.text, /^t=l(;[0-3nx-]{30}){12}$/);
+  assert.deepEqual(Share.decodeTeam(packed.text, N, 2, 12).runs.map((run) => run.label), Array(12).fill(""));
+  // Twelve names of forty plain letters do fit, and come back.
+  const plain = long.map((run, index) => ({ label: "N".repeat(39) + String.fromCharCode(65 + index), answers: run.answers }));
+  const fits = Share.encodeTeam("lowest", plain);
+  assert.deepEqual([fits.names, fits.left], [true, false]);
+  assert.ok(fits.text.length + 1 <= 2000);
+  assert.deepEqual(Share.decodeTeam(fits.text, N, 2, 12).runs, plain);
+  // Half of a character cannot be packed, so the names go.
+  assert.deepEqual(Share.encodeTeam("lowest", [{ label: "\ud83d", answers: EXAMPLE.answers }, { label: "Ben", answers: EXAMPLE.answers }]).left, true);
+});
+
+test("names in another script or with marks survive the link", () => {
+  const runs = ["José Núñez", "O'Brien (ops)", "田中 太郎", "Team 🚀", "a=b;c:d,e"].map((label) => ({ label, answers: EXAMPLE.answers }));
+  const packed = Share.encodeTeam("lowest", runs);
+  assert.match(packed.text, /^t=l(;[0-3nx-]{30}:[A-Za-z0-9_%-]+){5}$/);
+  assert.deepEqual(Share.decodeTeam(packed.text, N, 2, 12).runs.map((run) => run.label), runs.map((run) => run.label));
+});
+
+const P = ";" + EXAMPLE_LINK.slice(2);
+for (const [name, fragment] of [
+  ["a script tag", "t=l;<script>alert(1)</script>"],
+  ["a script tag as a name", "t=l" + P + ":<script>alert(1)</script>" + P],
+  ["a rule that does not exist", "t=z" + P + P],
+  ["no rule", "t=" + P + P],
+  ["one person", "t=l" + P],
+  ["thirteen people", "t=l" + P.repeat(13)],
+  ["29 answers for one person", "t=l" + P + P.slice(0, -1)],
+  ["31 answers for one person", "t=l" + P + P + "1"],
+  ["a level that does not exist", "t=l" + P + ";" + "4".repeat(30)],
+  ["a person with no answers", "t=l" + P + ";" + "-".repeat(30)],
+  ["an empty name", "t=l" + P + ":" + P],
+  ["a packed line break in a name", "t=l" + P + ":Ana%0ABen" + P],
+  ["a packed null in a name", "t=l" + P + ":Ana%00" + P],
+  ["a name with a raw space", "t=l" + P + ":Ana Ben" + P],
+  ["a name with a space in front", "t=l" + P + ":%20Ana" + P],
+  ["a name of 41 characters", "t=l" + P + ":" + "N".repeat(41) + P],
+  ["a broken percent mark", "t=l" + P + ":Ana%" + P],
+  ["bytes that are not text", "t=l" + P + ":%FF%FE" + P],
+  ["a javascript address as a name", "t=l" + P + ":javascript:alert(1)" + P],
+  ["a trailing semicolon", "t=l" + P + P + ";"],
+  ["a link to answers, which this reader is not for", EXAMPLE_LINK],
+  ["a prototype key", "t=l;__proto__[polluted]=1;constructor"],
+  ["a megabyte of people", "t=l" + P.repeat(40000)],
+]) {
+  test(`a combined link with ${name} is ignored whole`, () => {
+    assert.equal(Share.decodeTeam(fragment, N, S.MIN_PEOPLE, S.MAX_PEOPLE), null);
+    assert.equal(Share.decodeTeam("#" + fragment, N, S.MIN_PEOPLE, S.MAX_PEOPLE), null);
+    // The reader for a set of answers does not take it either.
+    if (name !== "a link to answers, which this reader is not for") assert.equal(Share.decode("#" + fragment, N), null);
+    assert.equal(({}).polluted, undefined);
+  });
+}
+
+test("a combined link is only read as text of a fixed length, and for sensible limits", () => {
+  [undefined, null, 7, {}, [], ""].forEach((value) => assert.equal(Share.decodeTeam(value, N, 2, 12), null));
+  assert.equal(Share.decodeTeam(TEAM_LINK, 29, 2, 12), null);
+  assert.equal(Share.decodeTeam(TEAM_LINK, N, 4, 12), null);
+  assert.equal(Share.decodeTeam(TEAM_LINK, N, 2, 2), null);
+  assert.equal(Share.decodeTeam(TEAM_LINK, N, 0, 12), null);
+  assert.equal(Share.decodeTeam(TEAM_LINK, N, 5, 2), null);
+  // A link to answers cannot be mistaken for a combined set, nor the other way round.
+  assert.equal(Share.decode(TEAM_LINK, N), null);
+  assert.equal(Share.decodePasted(TEAM_LINK, N), null);
+  const read = Share.decodeTeam(TEAM_LINK, N, 2, 12);
+  read.runs.forEach((run) => run.answers.forEach((answer) => assert.ok([0, 1, 2, 3, "n", "x", null].includes(answer))));
+});

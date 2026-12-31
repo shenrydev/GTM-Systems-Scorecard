@@ -436,6 +436,37 @@
     return out;
   }
 
+  // The two rules for turning several people's answers into one.
+  var COMBINE_RULES = ["lowest", "common"];
+  // The order answers are tried in when one has to be picked: the lower one
+  // first. "Not sure" counts as 0 points, and a level statement goes ahead of
+  // it when both score 0. "Does not apply" is last, so it loses any tie.
+  var LOWEST_FIRST = [0, NOT_SURE, 1, 2, 3, NOT_APPLICABLE];
+
+  // One answer for each question out of a combined set. `team` is what
+  // combine() returned. Returns null when it is not one.
+  //   rule "lowest"  the lowest answer anyone gave. "Does not apply" is used
+  //                  only when everyone who answered gave it.
+  //   rule "common"  the answer most people gave. A tie goes to the lower answer.
+  //   A question nobody answered stays blank under both rules.
+  function combineAnswers(team, rule) {
+    if (!team || !Array.isArray(team.questions)) return null;
+    var common = rule === "common";
+    return team.questions.map(function (entry) {
+      var most = 0;
+      entry.counts.forEach(function (count) {
+        if (count > most) most = count;
+      });
+      if (most === 0) return null;
+      var picked = null;
+      LOWEST_FIRST.forEach(function (answer) {
+        var count = entry.counts[ANSWER_ORDER.indexOf(answer)];
+        if (picked === null && (common ? count === most : count > 0)) picked = answer;
+      });
+      return picked;
+    });
+  }
+
   var api = {
     MAX_POINTS: MAX_POINTS,
     NOT_SURE: NOT_SURE,
@@ -461,6 +492,8 @@
     MIN_RUNS: MIN_RUNS,
     MAX_RUNS: MAX_RUNS,
     trend: trend,
+    COMBINE_RULES: COMBINE_RULES,
+    combineAnswers: combineAnswers,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardScore = api;

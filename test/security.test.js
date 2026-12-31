@@ -162,7 +162,12 @@ test("a shared link is read by one function that only accepts the fixed answer c
   // The efforts and owners in a link come out of that same text through the same reader.
   assert.match(reader, /setNotes\(Share\.decodeNotes\(fragment, QUESTIONS\.length\)\);/);
   assert.equal(app.match(/decodeNotes\(/g).length, 1);
-  assert.match(reader, /if \(answers === null\) return false;/);
+  // Text that is not a set of answers goes to the one other strict reader, for a combined set, and nowhere else.
+  assert.match(reader, /if \(answers === null\) return readTeamLink\(fragment\);/);
+  const teamReader = app.slice(app.indexOf("function readTeamLink("), app.indexOf("// Returns \"answers\" for a link with a set of answers"));
+  assert.match(teamReader, /var read = Share\.decodeTeam\(fragment, QUESTIONS\.length, Score\.MIN_PEOPLE, Score\.MAX_PEOPLE\);\s+if \(read === null\) return false;/);
+  assert.equal(app.match(/decodeTeam\(/g).length, 1);
+  assert.equal(app.match(/readTeamLink\(/g).length, 2);
   assert.equal(app.match(/location\.hash/g).length, 1);
   assert.doesNotMatch(app, /location\.search|URLSearchParams|decodeURI|unescape|document\.referrer|document\.URL|window\.name/);
   // The strict reader checks the whole text against a fixed pattern.
@@ -226,17 +231,18 @@ test("the page itself links to three fixed places, each with rel noopener", () =
   assert.doesNotMatch(html, /target="_blank"/);
 });
 
-test("every download is saved by one function under one of three fixed names", () => {
+test("every download is saved by one function under one of four fixed names", () => {
   const app = read("app.js");
   assert.equal(app.match(/\.download = /g).length, 1);
   assert.match(app, /link\.download = fileName;/);
   assert.match(app, /var CSV_NAME = "gtm-systems-scorecard-results\.csv";/);
   assert.match(app, /var PLAN_NAME = "gtm-systems-scorecard-90-day-plan\.md";/);
   assert.match(app, /var TEAM_NAME = "gtm-systems-scorecard-combined-answers\.csv";/);
-  // The function itself and one call for each of the three files.
-  assert.equal(app.match(/saveFile\(/g).length, 4);
+  assert.match(app, /var TEAM_PLAN_NAME = "gtm-systems-scorecard-combined-90-day-plan\.md";/);
+  // The function itself and one call for each of the four files.
+  assert.equal(app.match(/saveFile\(/g).length, 5);
   const names = [...app.matchAll(/saveFile\([^;]*?, "text\/[a-z]+;charset=utf-8", ([A-Z_]+),/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["CSV_NAME", "PLAN_NAME", "TEAM_NAME"]);
+  assert.deepEqual(names, ["CSV_NAME", "PLAN_NAME", "TEAM_NAME", "TEAM_PLAN_NAME"]);
   assert.equal(app.match(/new Blob\(/g).length, 1);
 });
 
@@ -372,10 +378,10 @@ test("the styles set no fixed width that could push a narrow screen sideways", (
 
 test("every control on the page has a label, and every button has words on it", () => {
   const ids = [...html.matchAll(/<(?:input|select|textarea|progress)\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "plan-order", "team-links", "team-copy-text", "history-links", "history-copy-text"]);
+  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "plan-order", "team-links", "team-copy-text", "team-rule-pick", "history-links", "history-copy-text"]);
   ids.forEach((id) => assert.match(html, new RegExp(`<label for="${id}"`), `${id} has no label`));
   const buttons = [...html.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)];
-  assert.equal(buttons.length, 21);
+  assert.equal(buttons.length, 23);
   buttons.forEach((m) => {
     assert.ok(m[1].trim().length > 3, m[0]);
     assert.match(m[0], /type="button"/);
@@ -1107,8 +1113,10 @@ test("pasted lines reach one function, the strict reader, and are never opened, 
     "Share.decodeLines(box.value, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);",
   ]);
   // The box is read in that function only. The other uses write the page's own text into it, or empty it.
-  assert.deepEqual(app.match(/byId\("team-links"\)[^;\n]*/g), ['byId("team-links")', 'byId("team-links")', 'byId("team-links").value = Data.EXAMPLE.people', 'byId("team-links").value = ""']);
+  assert.deepEqual(app.match(/byId\("team-links"\)[^;\n]*/g), ['byId("team-links")', 'byId("team-links").value = read.runs', 'byId("team-links")', 'byId("team-links").value = Data.EXAMPLE.people', 'byId("team-links").value = ""']);
   assert.equal(app.match(/box\.value/g).length, 6);
+  // The one new write is a combined set from a link: checked names and fixed answer characters, as lines for this same reader.
+  assert.match(app, /byId\("team-links"\)\.value = read\.runs\s+\.map\(function \(run\) \{\s+return \(run\.label === "" \? "" : run\.label \+ " "\) \+ Share\.encode\(run\.answers\);\s+\}\)\s+\.join\("\\n"\);\s+byId\("team-rule-pick"\)\.value = read\.rule === "common" \? "common" : "lowest";\s+combinePasted\(\);/);
   // Nothing in the reader builds a link, moves the page or sets an attribute.
   assert.doesNotMatch(reader, /href|location|history|setAttribute|window\.open|new URL|createElement|make\(/);
   // A refusal names a line by its number and nothing else from the text.
@@ -1220,7 +1228,7 @@ test("the combined summary and CSV are built from the set, under fixed names, wi
   const lines = page.downloads[0].text.split("\r\n");
   assert.equal(lines.length, 31);
   assert.ok(lines[0].startsWith("\ufeffCompany,Area,Area score lowest %,Area score highest %,Question,People who answered,0 points,"));
-  assert.ok(lines[0].endsWith(",People disagree,Lowest points,Highest points,Answer from Ops lead,Answer from Sales lead,Answer from Marketing lead"));
+  assert.ok(lines[0].endsWith(",People disagree,Lowest points,Highest points,Answer from Ops lead,Answer from Sales lead,Answer from Marketing lead,Combined answer,Combined by"));
   assert.equal(lines.slice(1).filter((line) => line.includes(",Yes,")).length, 11);
   assert.equal(page.get("team-copy-status").textContent, "Saved gtm-systems-scorecard-combined-answers.csv.");
   // The results' own status line is not used for the combined set.
@@ -1333,7 +1341,7 @@ test("a hostile name only ever lands as plain text, escaped in Markdown and neut
   assert.doesNotMatch(page.copied[0], /<img|[^\\]\[x\]/);
   page.click("team-csv");
   const head = page.downloads[0].text.split("\r\n")[0];
-  assert.ok(head.endsWith(',"Answer from =HYPERLINK(""http://bad.example"")",Answer from <img src=x onerror=alert(1)>,Answer from [x](javascript:alert(1)),Answer from __proto__'));
+  assert.ok(head.endsWith(',"Answer from =HYPERLINK(""http://bad.example"")",Answer from <img src=x onerror=alert(1)>,Answer from [x](javascript:alert(1)),Answer from __proto__,Combined answer,Combined by'));
   page.downloads[0].text.split("\r\n").forEach((line) => assert.doesNotMatch(line.replace(/^\ufeff/, ""), /(^|,)"?[=+\-@]/, line.slice(0, 60)));
   assert.equal(({}).polluted, undefined);
 });
@@ -1405,7 +1413,10 @@ test("the combined results print, and the box, its buttons and the copy box do n
   const results = section.slice(section.indexOf('<div id="team-results" hidden>'));
   assert.match(results, /<div class="actions no-print"> <button type="button" id="team-copy"/);
   assert.match(results, /<div id="team-copy-box" class="copy-box no-print" hidden>/);
-  assert.equal(results.match(/no-print/g).length, 2);
+  // The rule to pick and the two buttons under the combined set of answers do not print either.
+  assert.match(results, /<div class="field no-print"> <label for="team-rule-pick">/);
+  assert.match(results, /<div class="actions no-print"> <button type="button" id="team-plan"/);
+  assert.equal(results.match(/no-print/g).length, 4);
   assert.match(results, /This is not a benchmark against other companies\./);
   assert.match(flat, /The links are read on this page\. They are never opened, stored or sent\./);
 });
@@ -1455,7 +1466,7 @@ test("every gap has an effort to pick and an owner to type, each with a label, a
   });
   // The ids come from the data file.
   const ids = QUESTIONS.map((question) => question.id);
-  page.made.filter((node) => node.tagName === "select" && node.id !== "plan-order" && node.id !== undefined).forEach((node) => assert.ok(ids.includes(node.id.slice(7)), node.id));
+  page.made.filter((node) => node.tagName === "select" && node.id !== "plan-order" && node.id !== "team-rule-pick" && node.id !== undefined).forEach((node) => assert.ok(ids.includes(node.id.slice(7)), node.id));
   assert.match(html, /<select id="plan-order" aria-describedby="plan-order-help">\s*<option value="rank">By rank alone<\/option>\s*<option value="effort">By rank, with small efforts first in each 30 days<\/option>\s*<\/select>/);
 });
 
@@ -1682,7 +1693,7 @@ test("efforts and owners are read and written in one place each, and an owner ne
   const setter = app.slice(app.indexOf("function setNotes("), app.indexOf("// The efforts and owners of the questions that are gaps"));
   assert.match(setter, /return Score\.normalizeEffort\(read && read\.efforts \? read\.efforts\[index\] : ""\);/);
   assert.match(setter, /return Report\.cleanOwner\(read && read\.owners \? read\.owners\[index\] : ""\);/);
-  assert.equal(app.match(/notes = /g).length, 2);
+  assert.equal(app.match(/[^.]\bnotes = /g).length, 2);
   assert.equal(app.match(/notes\.(efforts|owners)\[[a-z.]+\] = /g).length, 2);
   assert.equal(app.match(/encodeWithNotes\(/g).length, 1);
   const share = read("share.js");
@@ -1987,6 +1998,279 @@ test("the history prints, and the box, its buttons and the copy box do not", () 
   assert.equal(results.match(/no-print/g).length, 2);
   assert.match(results, /This is not a benchmark against other companies\./);
   assert.match(read("style.css"), /\.line-path \{[^}]*fill: none;[^}]*vector-effect: non-scaling-stroke;/);
+});
+
+// One combined set of answers out of several people's, the plan made from
+// it, and the link that carries the whole combined set.
+const TEAM_LINK = "#t=l;12101310022123112n1x301120n102:Ops%20lead;12101330023123212n1x301n20n001:Sales%20lead;2210031002212310211x30112nn103:Marketing%20lead";
+const RULE_LOWEST = "Each question takes the lowest answer anyone gave. Not sure counts as 0 points, and a level statement is used ahead of Not sure when both score 0. Does not apply is used only when everyone who answered gave it. A question nobody answered stays blank.";
+
+function pickRule(page, rule) {
+  page.get("team-rule-pick").value = rule;
+  page.get("team-rule-pick").fire("change");
+}
+
+test("the page offers two rules for combining an answer, with the lowest answer given first", () => {
+  assert.match(
+    html,
+    /<label for="team-rule-pick">How to combine the answers to a question<\/label>\s*<select id="team-rule-pick" aria-describedby="team-combined-rule">\s*<option value="lowest">Lowest answer given<\/option>\s*<option value="common">Most common answer<\/option>\s*<\/select>/
+  );
+  const Report = require("../report.js");
+  assert.deepEqual(Score.COMBINE_RULES, ["lowest", "common"]);
+  assert.equal(Report.COMBINE_RULES.lowest.text, RULE_LOWEST);
+});
+
+test("the three made-up people give one combined set of answers, stated with its rule, and the rule can be changed", () => {
+  const page = openPage();
+  page.click("team-example");
+  assert.equal(page.get("team-combined-rule").textContent, RULE_LOWEST);
+  assert.equal(page.get("team-combined-overall").textContent, "Combined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+  const cells = () => page.get("team-combined-rows").children.map((row) => row.children.map((cell) => cell.textContent));
+  assert.deepEqual(cells(), [
+    ["CRM data quality", "27%", "Ad hoc"],
+    ["Lead routing and speed to lead", "40%", "Managed"],
+    ["Pipeline and forecasting", "60%", "Managed"],
+    ["Reporting and attribution", "25%", "Ad hoc"],
+    ["Tools and automation", "40%", "Managed"],
+    ["AI and agent readiness", "7%", "Ad hoc"],
+  ]);
+  page.get("team-combined-rows").children.forEach((row) => assert.equal(row.children[0].attributes.scope, "row"));
+  const top = page.get("team-combined-top").children;
+  assert.equal(top.length, 3);
+  assert.equal(top[0].textContent, "Is there a written rule for what an AI agent or an automation may read and change? AI and agent readinessCombined answer: There is no rule.");
+  assert.equal(top[1].textContent, "Can a change made by an agent or a bulk automation be undone? AI and agent readinessCombined answer: Not sure");
+
+  const made = page.made.length;
+  pickRule(page, "common");
+  assert.match(page.get("team-combined-rule").textContent, /^Each question takes the answer most people gave\. A tie goes to the lower answer/);
+  assert.equal(page.get("team-combined-overall").textContent, "Combined overall score: 38%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+  assert.deepEqual(cells().map((row) => row[1]), ["33%", "40%", "60%", "33%", "47%", "13%"]);
+  assert.equal(page.get("team-combined-top").children.length, 3);
+  // Changing the rule redraws only the combined set of answers. The rest of the section is not rebuilt.
+  page.made.slice(made).forEach((node) => assert.ok(["tr", "th", "td", "li", "p", "strong", "span", "#text"].includes(node.tagName), node.tagName));
+  assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+  // A value that is not one of the two counts as the lowest answer given.
+  pickRule(page, "<script>");
+  assert.equal(page.get("team-combined-rule").textContent, RULE_LOWEST);
+  assert.equal(page.get("team-combined-overall").textContent, "Combined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+  // The answers on the page are not touched by any of it.
+  assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+});
+
+test("the 90 day plan from the combined answers is saved under its own fixed name and says which rule made it", () => {
+  const page = openPage();
+  page.click("team-plan");
+  page.click("team-link");
+  assert.deepEqual(page.downloads, []);
+  assert.deepEqual(page.copied, []);
+  // Answers, efforts and a comparison on the page stay out of the combined plan.
+  page.click("load-example");
+  page.get("company").value = "";
+  setNote(page, "ai-undo", "m", "Ana");
+  page.get("plan-order").value = "effort";
+  pasteAndCompare(page, EARLIER);
+  page.click("team-example");
+  page.click("team-plan");
+  pickRule(page, "common");
+  page.click("team-plan");
+  assert.deepEqual(page.downloads.map((file) => file.name), Array(2).fill("gtm-systems-scorecard-combined-90-day-plan.md"));
+  assert.equal(page.get("team-copy-status").textContent, "Saved gtm-systems-scorecard-combined-90-day-plan.md.");
+  const lines = page.downloads[0].text.split("\n");
+  assert.equal(lines[0], "## 90 day plan from the GTM Systems Scorecard");
+  assert.equal(lines[2], "These are the combined answers of 3 people. Rule: lowest answer given. " + RULE_LOWEST);
+  assert.equal(lines[4], "Built from 30 of 30 questions answered. Overall score: 33%, Ad hoc.");
+  assert.equal(lines.filter((line) => /^\d+\. /.test(line)).length, 20);
+  assert.doesNotMatch(page.downloads[0].text, /Effort|Owner|Ana|Rank \d|Inside each block|Since last time|Ops lead/);
+  assert.match(page.downloads[1].text, /Rule: most common answer\. .*\n\nBuilt from 30 of 30 questions answered\. Overall score: 38%, Ad hoc\./);
+  // It is the plan those combined answers give when scored like any others.
+  const Report = require("../report.js");
+  const Share = require("../share.js");
+  const result = Score.score(AREAS, QUESTIONS, Share.decode("a=12100310022123102n1x301n20n001", 30));
+  const old = { company: "", tools: TOOLS, levels: Score.LEVELS, answerText: Score.answerText };
+  assert.equal(page.downloads[0].text.replace(lines[2] + "\n\n", ""), Report.buildPlan(result, Score.plan(result.gaps), old));
+  // The page's own plan is still the page's own.
+  page.click("save-plan");
+  assert.equal(page.downloads[2].name, "gtm-systems-scorecard-90-day-plan.md");
+  assert.match(page.downloads[2].text, /Overall score: 39%, Ad hoc\.[\s\S]*Owner: Ana/);
+  assert.doesNotMatch(page.downloads[2].text, /combined answers/);
+});
+
+test("the combined summary and CSV carry the one combined set of answers and its rule", () => {
+  const page = openPage();
+  page.click("team-example");
+  page.click("team-copy");
+  assert.ok(page.copied[0].includes("\n### One combined set of answers\n\nThese are the combined answers of 3 people. Rule: lowest answer given. " + RULE_LOWEST + "\n\nCombined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.\n"));
+  pickRule(page, "common");
+  page.click("team-csv");
+  const lines = page.downloads[0].text.split("\r\n");
+  assert.ok(lines[0].endsWith(",Answer from Marketing lead,Combined answer,Combined by"));
+  lines.slice(1).forEach((line) => assert.ok(line.endsWith(",Most common answer"), line.slice(-60)));
+  assert.ok(lines[1].endsWith(",Duplicates are cleaned up by hand when someone complains.,Duplicates are cleaned up by hand when someone complains.,Duplicates are checked for on a schedule.,Duplicates are cleaned up by hand when someone complains.,Most common answer"));
+});
+
+test("the link to a combined set holds the rule, the answers and the names, and opening it brings the same set back", () => {
+  const page = openPage();
+  page.click("team-example");
+  page.click("team-link");
+  assert.deepEqual(page.copied, [PAGE_URL + TEAM_LINK]);
+  assert.equal(page.get("team-copy-status").textContent, "Link to the combined set copied.");
+  assert.equal(page.get("team-link-status").textContent, "Anyone with the link can see every person's answers and the names beside them.");
+  assert.deepEqual(page.replaced, []);
+  assert.equal(page.location.href, PAGE_URL);
+  pickRule(page, "common");
+  assert.equal(page.get("team-link-status").textContent, "");
+  page.click("team-link");
+  assert.equal(page.copied[1], PAGE_URL + TEAM_LINK.replace("#t=l;", "#t=c;"));
+
+  const opened = openPage(TEAM_LINK);
+  assert.equal(opened.get("team-results").hidden, false);
+  assert.equal(opened.get("team-overall").textContent, TEAM_OVERALL);
+  assert.equal(opened.get("team-links").value, TEAM_TEXT);
+  assert.equal(opened.get("team-rule-pick").value, "lowest");
+  assert.equal(opened.get("team-combined-overall").textContent, "Combined overall score: 33%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+  assert.deepEqual(opened.get("team-people-rows").children.map((row) => row.children.map((cell) => cell.textContent)), [
+    ["Ops lead", "39%, Ad hoc", "30 of 30"],
+    ["Sales lead", "40%, Managed", "30 of 30"],
+    ["Marketing lead", "40%, Managed", "30 of 30"],
+  ]);
+  assert.equal(opened.get("team-status").textContent, "Combined 3 sets of answers. The results are below.");
+  assert.equal(opened.get("start-status").textContent, "Combined answers loaded from the link. They are in \"Combine several people's answers\" below.");
+  // The set is taken out of the address once read, and the questions above stay unanswered.
+  assert.deepEqual(opened.replaced, [PAGE_URL]);
+  assert.deepEqual(opened.answers(), QUESTIONS.map(() => null));
+  assert.equal(opened.get("results-body").hidden, true);
+  // Everything made from it matches what the first page made.
+  page.click("team-copy");
+  pickRule(page, "lowest");
+  page.click("team-copy");
+  opened.click("team-copy");
+  assert.equal(opened.copied[0], page.copied[3]);
+  opened.click("team-link");
+  assert.equal(opened.copied[1], PAGE_URL + TEAM_LINK);
+  const common = openPage(TEAM_LINK.replace("#t=l;", "#t=c;"));
+  assert.equal(common.get("team-rule-pick").value, "common");
+  assert.equal(common.get("team-combined-overall").textContent, "Combined overall score: 38%, Ad hoc, from 30 of 30 questions. 20 gaps.");
+});
+
+test("a combined link opened in a page that is already open replaces the combined set and leaves the answers, efforts and comparison alone", () => {
+  const page = openPage();
+  page.click("load-example");
+  setNote(page, "ai-undo", "m", "Ana");
+  pasteAndCompare(page, EARLIER);
+  pasteAndCombine(page, EARLIER + "\n" + EARLIER);
+  page.openLink(TEAM_LINK);
+  assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+  assert.deepEqual(page.answers(), EXAMPLE.answers);
+  assert.equal(page.get("owner-ai-undo").value, "Ana");
+  assert.equal(page.get("since").hidden, false);
+  assert.equal(page.get("company").value, EXAMPLE.company);
+  assert.equal(page.get("start-status").textContent, "Combined answers loaded from the link. They are in \"Combine several people's answers\" below.");
+  assert.deepEqual(page.replaced, [PAGE_URL]);
+  // A link to answers opened after it says nothing about a comparison it did not remove.
+  page.click("compare-clear");
+  page.openLink("#a=" + "2".repeat(30));
+  assert.equal(page.get("start-status").textContent, "Answers loaded from the link.");
+  assert.equal(page.get("team-overall").textContent, TEAM_OVERALL);
+});
+
+test("names that do not fit are left out of the combined link, and the page says so in a line that stays", () => {
+  const page = openPage();
+  const names = Array.from({ length: 12 }, (unused, index) => "田".repeat(39) + String.fromCharCode(65 + index));
+  pasteAndCombine(page, names.map((name) => name + " " + EXAMPLE.people[0][1]).join("\n"));
+  assert.equal(page.get("team-people-rows").children[11].children[0].textContent, names[11]);
+  page.click("team-link");
+  assert.match(page.copied[0], /#t=l(;[0-3nx-]{30}){12}$/);
+  assert.equal(
+    page.get("team-link-status").textContent,
+    "The link was copied without the names. They did not fit in it, so the people will be numbered instead. Anyone with the link can see every person's answers."
+  );
+  const opened = openPage(page.copied[0].slice(PAGE_URL.length));
+  assert.deepEqual(opened.get("team-people-rows").children.map((row) => row.children[0].textContent), names.map((name, index) => "Person " + (index + 1)));
+  // People with no names of their own make a link with none, and nothing is said to be left out.
+  pasteAndCombine(page, EARLIER + "\n" + EXAMPLE.people[0][1]);
+  page.click("team-link");
+  assert.match(page.copied[1], /#t=l;[0-3nx-]{30}:Person%201;[0-3nx-]{30}:Person%202$/);
+  assert.equal(page.get("team-link-status").textContent, "Anyone with the link can see every person's answers and the names beside them.");
+});
+
+for (const [name, fragment] of [
+  ["a script tag", "#t=l;<script>alert(1)</script>"],
+  ["a script tag as a name", "#t=l;12101310022123112n1x301120n102:<script>alert(1)</script>;12101310022123112n1x301120n102"],
+  ["a packed script tag as a name of 41 characters", "#t=l;12101310022123112n1x301120n102:%3Cscript%3Ealert(document.domain)%3C%2Fscript%3E;12101310022123112n1x301120n102"],
+  ["a packed line break and a second link in a name", "#t=l;12101310022123112n1x301120n102:Ana%0Aa%3D" + "3".repeat(30) + ";12101310022123112n1x301120n102"],
+  ["a javascript address as a name", "#t=l;12101310022123112n1x301120n102:javascript:alert(1);12101310022123112n1x301120n102"],
+  ["one person", "#t=l;12101310022123112n1x301120n102"],
+  ["thirteen people", "#t=l" + ";12101310022123112n1x301120n102".repeat(13)],
+  ["a person with no answers", "#t=l;12101310022123112n1x301120n102;" + "-".repeat(30)],
+  ["a rule that does not exist", "#t=z;12101310022123112n1x301120n102;12101310022123112n1x301120n102"],
+  ["a prototype key", "#t=l;__proto__[polluted]=1;constructor[prototype][y]=2"],
+  ["a megabyte of people", "#t=l" + ";12101310022123112n1x301120n102".repeat(33000)],
+]) {
+  test(`a combined link with ${name} changes nothing on the page`, () => {
+    const page = openPage(fragment);
+    assert.equal(page.get("team-results").hidden, true);
+    assert.equal(page.get("team").className, "results team no-print");
+    assert.equal(page.get("team-links").value, "");
+    assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+    assert.deepEqual(page.replaced, []);
+    assert.equal(page.get("start-status").textContent, "");
+    const marker = fragment.slice(4, 18);
+    page.made.forEach((node) => {
+      assert.ok(!node.text.includes("alert("));
+      assert.ok(!node.text.includes(marker));
+      assert.ok(!String(node.value).includes(marker));
+      Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes("alert(")));
+    });
+    assert.equal(({}).polluted, undefined);
+    // Opened on top of a good set and some answers, it leaves both alone.
+    const open = openPage();
+    open.click("team-example");
+    open.pick("crm-duplicates", 2);
+    open.openLink(fragment);
+    assert.equal(open.get("team-overall").textContent, TEAM_OVERALL);
+    assert.equal(open.get("team-links").value, TEAM_TEXT);
+    assert.equal(open.answers()[0], 2);
+    assert.deepEqual(open.replaced, []);
+  });
+}
+
+test("a hostile name that reaches the page through a combined link lands only where a pasted name does", () => {
+  const Share = require("../share.js");
+  const names = ['=HYPERLINK("http://bad.example")', "<img src=x onerror=alert(1)>", "[x](javascript:alert(1))", "__proto__"];
+  const packed = Share.encodeTeam("lowest", names.map((label, index) => ({ label, answers: QUESTIONS.map(() => index) })));
+  assert.match(packed.text, /^t=l(;[0-3]{30}:[A-Za-z0-9_%-]+){4}$/);
+  const page = openPage("#" + packed.text);
+  assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), names);
+  page.made.forEach((node) => {
+    assert.equal(node.tagName === "img" || node.tagName === "script", false);
+    assert.ok(node.href === undefined || !/bad\.example|javascript/.test(String(node.href)));
+    Object.keys(node.attributes).forEach((key) => assert.doesNotMatch(node.attributes[key], /bad\.example|onerror|javascript/, key));
+    // A name is the text of a table cell or of the list of who said what, or sits in the box of lines.
+    if (/bad\.example|onerror/.test(node.text)) assert.ok(["th", "span"].includes(node.tagName), node.tagName);
+    if (/bad\.example|onerror/.test(String(node.value))) assert.equal(node.id, "team-links");
+  });
+  page.click("team-plan");
+  assert.doesNotMatch(page.downloads[0].text, /bad\.example|onerror|javascript/);
+  page.click("team-copy");
+  assert.ok(page.copied[0].includes('| =HYPERLINK("http\\://bad.example") | 0%, Ad hoc | 30 of 30 |'));
+  assert.doesNotMatch(page.copied[0], /<img/);
+  assert.equal(({}).polluted, undefined);
+});
+
+test("the combined link is only built when its button is pressed, by one function, and holds no company name", () => {
+  const app = read("app.js");
+  assert.equal(app.match(/Share\.encodeTeam\(/g).length, 1);
+  const builder = app.slice(app.indexOf('byId("team-link").addEventListener("click"'), app.indexOf('byId("history-show")'));
+  assert.ok(builder.length > 0);
+  assert.match(builder, /copyText\(location\.href\.split\("#"\)\[0\] \+ "#" \+ packed\.text, /);
+  assert.doesNotMatch(builder, /company|owner|notes/i);
+  assert.match(app, /var rule = byId\("team-rule-pick"\)\.value === "common" \? "common" : "lowest";/);
+  // The address is cleaned in one place, used by both kinds of link.
+  assert.equal(app.match(/cleanAddress\(\)/g).length, 3);
+  const share = read("share.js");
+  assert.match(share, /var MAX_TEAM_LENGTH = 2000;/);
+  assert.match(share, /if \(fragment\.length > MAX_TEAM_LENGTH \|\| !\(min >= 1\) \|\| !\(max >= min\)\) return null;/);
+  assert.match(share, /if \(body\.length !== count \|\| !\/\^\[0-3nx-\]\+\$\/\.test\(body\) \|\| \/\^-\+\$\/\.test\(body\)\) return null;/);
 });
 
 // The numbers and links in the README are checked against the code, so the
