@@ -91,6 +91,7 @@
             <button type="button" id="print" class="button">Print report</button>
             <span id="copy-status" class="help" role="status"></span>
           </div>
+          <p class="help no-print" id="link-note" role="status"></p>
           <div id="copy-box" class="copy-box no-print" hidden>
             <label for="copy-text" id="copy-box-label">Copy this text by hand</label>
             <textarea id="copy-text" rows="8" readonly></textarea>
@@ -170,6 +171,18 @@
             No gaps yet. A gap is a question answered at one of the two lowest levels, or "Not sure".
           </p>
           <div id="gaps-body">
+            <div class="field no-print">
+              <label for="plan-order">Order of the 90 day plan</label>
+              <select id="plan-order" aria-describedby="plan-order-help">
+                <option value="rank">By rank alone</option>
+                <option value="effort">By rank, with small efforts first in each 30 days</option>
+              </select>
+              <p class="help" id="plan-order-help">
+                Under each gap you can pick an effort and type an owner. Both go into the 90 day
+                plan and the CSV, and into "Copy link to these answers" when they fit. Which 30
+                days a gap lands in is always decided by its rank.
+              </p>
+            </div>
             <h4 id="top-title">Top three to fix first</h4>
             <ol id="top-three" class="gaps" aria-labelledby="top-title"></ol>
             <h4 id="rest-title">The rest, in order</h4>

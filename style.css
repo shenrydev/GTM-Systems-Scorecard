@@ -153,6 +153,18 @@ input[type="text"] {
   font: inherit;
 }
 
+select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+select:focus-visible,
 input:focus-visible,
 a:focus-visible,
 .button:focus-visible,
@@ -492,6 +504,30 @@ thead th {
   font-weight: 500;
 }
 
+/* The effort to pick and the owner to type under each gap. */
+.gap-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.6rem;
+}
+
+.gap-field {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.gap-owner {
+  flex: 2 1 12rem;
+}
+
+.gap-field label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 /* The questions that moved between two runs. A plain list, no numbers. */
 .moved {
   padding: 0;
@@ -719,6 +755,11 @@ main {
 
   .gaps-rest .gap {
     border-top: 0;
+  }
+
+  .gap .gap-assigned {
+    margin-bottom: 0;
+    font-weight: 400;
   }
 
   .gap p,

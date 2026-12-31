@@ -9,6 +9,8 @@
   var TITLE = "GTM Systems Scorecard";
   // The longest a company name may be.
   var MAX_COMPANY = 80;
+  // The longest an owner's name may be.
+  var MAX_OWNER = 40;
   var DISCLAIMER =
     "This is a self-assessment built from the answers given. It is not a benchmark against other companies.";
   var RANK_RULE =
@@ -29,10 +31,15 @@
   // turned into spaces, trimmed and cut to a fixed length without splitting
   // a character in two.
   function cleanCompany(value) {
+    return cleanText(value, MAX_COMPANY);
+  }
+
+  // The same cleaning for any typed value, cut to `limit` characters.
+  function cleanText(value, limit) {
     var text = typeof value === "string" ? value : "";
     text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
-    if (text.length <= MAX_COMPANY) return text;
-    var kept = text.slice(0, MAX_COMPANY);
+    if (text.length <= limit) return text;
+    var kept = text.slice(0, limit);
     // The cut may fall inside a character made of two halves. Half of one is dropped.
     var last = kept.charCodeAt(kept.length - 1);
     if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
@@ -90,10 +97,36 @@
     return text;
   }
 
-  // One gap written out in full, as a numbered item with its details under it.
-  function gapLines(gap, tools, answerText) {
+  var EFFORT_LABEL = "Effort";
+  var OWNER_LABEL = "Owner";
+  var PLAN_ORDER_NOTE =
+    "Inside each block, gaps marked as a small effort come first, and the rest keep their rank order. The rank is written on each gap.";
+
+  // The effort and the owner set on one gap, as text. `context.notes` holds
+  // { efforts, owners }, one of each for every question, and
+  // `context.efforts` is the list of sizes from score.js. An effort that is
+  // not one of those ids counts as not set. The owner is typed text, so it
+  // is escaped wherever it is written into Markdown.
+  function noteFor(gap, context) {
+    var notes = context && context.notes ? context.notes : null;
+    var out = { effort: "", owner: "" };
+    if (!notes) return out;
+    var id = Array.isArray(notes.efforts) ? notes.efforts[gap.index] : "";
+    (context.efforts || []).forEach(function (size) {
+      if (size.id === id) out.effort = size.name;
+    });
+    var owner = Array.isArray(notes.owners) ? notes.owners[gap.index] : "";
+    out.owner = cleanText(owner, MAX_OWNER);
+    return out;
+  }
+
+  // One gap written out in full, as a numbered item with its details under
+  // it. With `note`, the effort and owner set on it are added. With
+  // `bullet`, it is a plain list item that states its rank in words, for a
+  // list that is not in rank order.
+  function gapLines(gap, tools, answerText, note, bullet) {
     var lines = [
-      gap.rank + ". **" + esc(gap.question.text) + "** (" + esc(gap.area.name) + ")",
+      (bullet ? "- Rank " + gap.rank + ": **" : gap.rank + ". **") + esc(gap.question.text) + "** (" + esc(gap.area.name) + ")",
       "   - Now: " + esc(answerText(gap.question, gap.answer)),
       "   - What good looks like: " + esc(gap.question.good),
       "   - First step: " + esc(gap.question.step),
@@ -102,6 +135,8 @@
     var tool = toolFor(gap.question, tools);
     // The tool's name and address come from the data file, never from input.
     if (tool) lines.push("   - Free tool: [" + esc(tool.name) + "](" + tool.url + ")");
+    if (note && note.effort) lines.push("   - " + EFFORT_LABEL + ": " + esc(note.effort));
+    if (note && note.owner) lines.push("   - " + OWNER_LABEL + ": " + esc(note.owner, MAX_OWNER));
     return lines;
   }
 
@@ -233,9 +268,11 @@
     return lines.join("\n") + "\n";
   }
 
-  // The 90 day plan. `planned` is what plan() returned.
+  // The 90 day plan. `planned` is what plan() returned. `context` may also
+  // hold { notes, efforts } for the effort and owner set on each gap.
   function buildPlan(result, planned, context) {
     var lines = [heading("90 day plan from the " + TITLE, context.company), ""];
+    var smallFirst = planned.order === "effort";
     lines.push(
       "Built from " + result.overall.answered + " of " + result.overall.total + " questions answered. Overall score: " +
         scoreText(result.overall) + ".",
@@ -247,18 +284,23 @@
       lines.push("No gaps yet. A gap is a question answered at one of the two lowest levels, or Not sure.");
       return lines.join("\n") + "\n";
     }
-    lines.push("Each block takes the next three gaps. " + RANK_RULE);
+    lines.push("Each block takes the next three gaps. " + RANK_RULE + (smallFirst ? " " + PLAN_ORDER_NOTE : ""));
     planned.phases.forEach(function (phase) {
       if (phase.gaps.length === 0) return;
       lines.push("", "### " + phase.name, "");
       phase.gaps.forEach(function (gap) {
-        lines = lines.concat(gapLines(gap, context.tools, context.answerText));
+        lines = lines.concat(gapLines(gap, context.tools, context.answerText, noteFor(gap, context), smallFirst));
       });
     });
     if (planned.later.length > 0) {
       lines.push("", "### After day 90", "");
       planned.later.forEach(function (gap) {
-        lines.push(gap.rank + ". " + esc(gap.question.text) + " (" + esc(gap.area.name) + ")");
+        var note = noteFor(gap, context);
+        lines.push(
+          gap.rank + ". " + esc(gap.question.text) + " (" + esc(gap.area.name) + ")" +
+            (note.effort ? " " + EFFORT_LABEL + ": " + esc(note.effort) + "." : "") +
+            (note.owner ? " " + OWNER_LABEL + ": " + esc(note.owner, MAX_OWNER) + "." : "")
+        );
       });
     }
     return lines.join("\n") + "\n";
@@ -412,6 +454,8 @@
     "Change since last time",
     "Gap since last time",
   ];
+  // The columns added last of all when an effort or an owner is set on a gap.
+  var CSV_NOTE_HEADERS = ["Effort", "Owner"];
   var DIRECTION_WORDS = { up: "Up", down: "Down", same: "Same", none: "Not compared" };
   var GAP_WORDS = { closed: "Closed", opened: "New" };
 
@@ -432,7 +476,16 @@
       rankOf[gap.index] = gap.rank;
       reasonOf[gap.index] = rankReason(gap);
     });
-    var rows = [comparison ? CSV_HEADERS.concat(CSV_SINCE_HEADERS) : CSV_HEADERS];
+    // The effort and owner columns are there only when one is set on a gap,
+    // and always go last, so every other column stays where it was.
+    var noteOf = {};
+    var anyNote = false;
+    result.gaps.forEach(function (gap) {
+      noteOf[gap.index] = noteFor(gap, context);
+      if (noteOf[gap.index].effort || noteOf[gap.index].owner) anyNote = true;
+    });
+    var head = comparison ? CSV_HEADERS.concat(CSV_SINCE_HEADERS) : CSV_HEADERS;
+    var rows = [anyNote ? head.concat(CSV_NOTE_HEADERS) : head];
     result.items.forEach(function (item, position) {
       var counted = item.answer !== null && item.answer !== "x";
       var tool = toolFor(item.question, context.tools);
@@ -465,6 +518,10 @@
           ownWord(GAP_WORDS, entry.gap)
         );
       }
+      if (anyNote) {
+        var note = noteOf[item.index];
+        row.push(note ? note.effort : "", note ? note.owner : "");
+      }
       rows.push(row);
     });
     return rows;
@@ -480,6 +537,15 @@
     rankReason: rankReason,
     CSV_HEADERS: CSV_HEADERS,
     CSV_SINCE_HEADERS: CSV_SINCE_HEADERS,
+    CSV_NOTE_HEADERS: CSV_NOTE_HEADERS,
+    MAX_OWNER: MAX_OWNER,
+    EFFORT_LABEL: EFFORT_LABEL,
+    OWNER_LABEL: OWNER_LABEL,
+    PLAN_ORDER_NOTE: PLAN_ORDER_NOTE,
+    noteFor: noteFor,
+    cleanOwner: function (value) {
+      return cleanText(value, MAX_OWNER);
+    },
     SINCE_TITLE: SINCE_TITLE,
     SINCE_UNITS: SINCE_UNITS,
     SINCE_LISTS: SINCE_LISTS,

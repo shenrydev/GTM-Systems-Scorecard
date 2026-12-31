@@ -9,7 +9,8 @@ const root = path.join(__dirname, "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 const scripts = ["guard.js", "questions.js", "score.js", "share.js", "csv.js", "report.js", "chart.js", "app.js"];
 const html = read("index.html");
-const { QUESTIONS, TOOLS, EXAMPLE } = require("../questions.js");
+const { QUESTIONS, TOOLS, EXAMPLE, AREAS } = require("../questions.js");
+const Score = require("../score.js");
 
 // Every file in the project, apart from what git and the editor keep.
 function listFiles(dir, prefix) {
@@ -157,7 +158,10 @@ test("a shared link is read by one function that only accepts the fixed answer c
   const reader = app.slice(app.indexOf("function readHash()"), app.indexOf("buildQuestions();"));
   assert.ok(reader.length > 0);
   // The fragment goes straight to the strict reader and nowhere else.
-  assert.match(reader, /var answers = Share\.decode\(location\.hash, QUESTIONS\.length\);/);
+  assert.match(reader, /var fragment = location\.hash;\s+var answers = Share\.decode\(fragment, QUESTIONS\.length\);/);
+  // The efforts and owners in a link come out of that same text through the same reader.
+  assert.match(reader, /setNotes\(Share\.decodeNotes\(fragment, QUESTIONS\.length\)\);/);
+  assert.equal(app.match(/decodeNotes\(/g).length, 1);
   assert.match(reader, /if \(answers === null\) return false;/);
   assert.equal(app.match(/location\.hash/g).length, 1);
   assert.doesNotMatch(app, /location\.search|URLSearchParams|decodeURI|unescape|document\.referrer|document\.URL|window\.name/);
@@ -190,7 +194,7 @@ test("the link is only built when its button is pressed, and never holds the com
   const app = read("app.js");
   assert.equal(app.match(/answersLink\(\)/g).length, 2);
   const builder = app.slice(app.indexOf("function answersLink()"), app.indexOf("function readHash()"));
-  assert.match(builder, /return location\.href\.split\("#"\)\[0\] \+ "#" \+ Share\.encode\(readAnswers\(\)\);/);
+  assert.match(builder, /lastLink = Share\.encodeWithNotes\(readAnswers\(\), gapNotes\(\)\);\s+return location\.href\.split\("#"\)\[0\] \+ "#" \+ lastLink\.text;/);
   assert.doesNotMatch(builder, /company/);
   assert.doesNotMatch(read("share.js"), /company/i);
 });
@@ -318,6 +322,7 @@ test("the list of files in the project is pinned", () => {
     "style.css",
     "test/compare.test.js",
     "test/csv.test.js",
+    "test/notes.test.js",
     "test/questions.test.js",
     "test/report.test.js",
     "test/score.test.js",
@@ -366,7 +371,7 @@ test("the styles set no fixed width that could push a narrow screen sideways", (
 
 test("every control on the page has a label, and every button has words on it", () => {
   const ids = [...html.matchAll(/<(?:input|select|textarea|progress)\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "team-links", "team-copy-text"]);
+  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "plan-order", "team-links", "team-copy-text"]);
   ids.forEach((id) => assert.match(html, new RegExp(`<label for="${id}"`), `${id} has no label`));
   const buttons = [...html.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)];
   assert.equal(buttons.length, 16);
@@ -1400,11 +1405,289 @@ test("the combined results print, and the box, its buttons and the copy box do n
   assert.match(flat, /The links are read on this page\. They are never opened, stored or sent\./);
 });
 
+// An effort and an owner on each gap. Both are set under the gap, kept by
+// the question's position, and carried by the plan, the CSV and the link.
+const NOTES_LINK = "#a=12101310022123112n1x301120n102&e=---l----s------s-s---m---lm-s-&o=---0----1------0-2---0---11-1-&n=Sales%20lead,Ops%20lead,Marketing%20lead";
+
+function setNote(page, id, effort, owner) {
+  if (effort !== undefined) {
+    page.get("effort-" + id).value = effort;
+    page.get("effort-" + id).fire("change");
+  }
+  if (owner !== undefined) {
+    page.get("owner-" + id).value = owner;
+    page.get("owner-" + id).fire("input");
+  }
+}
+
+test("every gap has an effort to pick and an owner to type, each with a label, and neither is set to start with", () => {
+  const page = openPage();
+  page.click("load-example");
+  const gaps = page.get("top-three").children.concat(page.get("rest").children);
+  assert.equal(gaps.length, 19);
+  gaps.forEach((item) => {
+    const box = item.children.filter((node) => node.className === "gap-plan no-print");
+    assert.equal(box.length, 1);
+    const fields = box[0].children;
+    assert.deepEqual(fields.map((field) => field.children.map((node) => node.tagName)), [["label", "select"], ["label", "input"]]);
+    const [effortLabel, select] = fields[0].children;
+    const [ownerLabel, input] = fields[1].children;
+    assert.equal(effortLabel.textContent, "Effort");
+    assert.equal(ownerLabel.textContent, "Owner");
+    assert.match(select.id, /^effort-[a-z-]+$/);
+    assert.equal(input.id, "owner-" + select.id.slice(7));
+    assert.equal(effortLabel.attributes.for, select.id);
+    assert.equal(ownerLabel.attributes.for, input.id);
+    assert.deepEqual(select.children.map((choice) => [choice.value, choice.textContent]), [["", "Not set"], ["s", "Small"], ["m", "Medium"], ["l", "Large"]]);
+    assert.equal(select.value, "");
+    assert.equal(input.value, "");
+    assert.equal(input.type, "text");
+    assert.equal(input.maxLength, 40);
+    // The line for the printed report is there, hidden and empty.
+    const line = item.children.filter((node) => node.className === "gap-assigned print-only");
+    assert.equal(line.length, 1);
+    assert.deepEqual([line[0].hidden, line[0].textContent], [true, ""]);
+  });
+  // The ids come from the data file.
+  const ids = QUESTIONS.map((question) => question.id);
+  page.made.filter((node) => node.tagName === "select" && node.id !== "plan-order" && node.id !== undefined).forEach((node) => assert.ok(ids.includes(node.id.slice(7)), node.id));
+  assert.match(html, /<select id="plan-order" aria-describedby="plan-order-help">\s*<option value="rank">By rank alone<\/option>\s*<option value="effort">By rank, with small efforts first in each 30 days<\/option>\s*<\/select>/);
+});
+
+test("with nothing set, the plan, the CSV and the link are what they were before efforts existed", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.get("company").value = "";
+  page.click("save-plan");
+  page.click("save-csv");
+  page.click("copy-link");
+  assert.equal(page.get("copy-status").textContent, "Link copied. Anyone with it can see these answers.");
+  page.get("plan-order").value = "effort";
+  page.click("save-plan");
+  const Report = require("../report.js");
+  const result = Score.score(AREAS, QUESTIONS, EXAMPLE.answers);
+  const old = { company: "", tools: TOOLS, levels: Score.LEVELS, answerText: Score.answerText };
+  assert.equal(page.downloads[0].text, Report.buildPlan(result, Score.plan(result.gaps), old));
+  assert.equal(page.downloads[1].text, "\ufeff" + require("../csv.js").serialize(Report.buildCsvRows(result, old)));
+  assert.deepEqual(page.copied, [PAGE_URL + "#a=12101310022123112n1x301120n102"]);
+  assert.equal(page.get("link-note").textContent, "");
+  // The other order with no small effort set moves nothing, and says which order it is.
+  assert.deepEqual(
+    page.downloads[2].text.split("\n").filter((line) => /^- Rank \d+: /.test(line)).map((line) => Number(line.match(/^- Rank (\d+)/)[1])),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  );
+  assert.ok(page.downloads[2].text.includes("Inside each block, gaps marked as a small effort come first"));
+});
+
+test("an effort and an owner set on a gap reach the plan, the CSV, the printed line and the link, and the link brings them back", () => {
+  const page = openPage();
+  page.click("load-example");
+  page.get("company").value = "";
+  [
+    ["ai-written-rules", "l", "Ops lead"],
+    ["ai-undo", "m", "Ops lead"],
+    ["ai-approval", "s", "Ops lead"],
+    ["tools-sync-failures", "m", "Sales lead"],
+    ["crm-definitions", "l", "Sales lead"],
+    ["reporting-attribution", "s", "Marketing lead"],
+    ["routing-after-hours", "s", "Ops lead"],
+    ["reporting-one-source", "s", "Sales lead"],
+  ].forEach((note) => setNote(page, note[0], note[1], note[2]));
+  // Setting them redraws nothing, so the field being typed in is never replaced.
+  const made = page.made.length;
+  setNote(page, "ai-written-rules", "l", "Ops lead");
+  assert.equal(page.made.length, made);
+  const line = page.get("top-three").children[0].children.filter((node) => node.className === "gap-assigned print-only")[0];
+  assert.deepEqual([line.hidden, line.textContent], [false, "Effort: Large. Owner: Ops lead."]);
+
+  page.click("save-plan");
+  page.get("plan-order").value = "effort";
+  page.click("save-plan");
+  page.click("save-csv");
+  page.click("copy-link");
+  const order = (text) => text.split("\n").filter((row) => /^(- Rank )?\d+[.:] \*\*/.test(row)).map((row) => Number(row.match(/\d+/)[0]));
+  assert.deepEqual(order(page.downloads[0].text), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(order(page.downloads[1].text), [3, 1, 2, 6, 4, 5, 8, 7, 9]);
+  assert.ok(page.downloads[0].text.includes("   - Effort: Large\n   - Owner: Ops lead\n"));
+  assert.ok(page.downloads[1].text.includes("\n10. Where do leadership's numbers come from? (Reporting and attribution) Effort: Small. Owner: Sales lead.\n"));
+  const rows = page.downloads[2].text.split("\r\n");
+  assert.ok(rows[0].endsWith(",Free tool,Why it ranks here,Effort,Owner"));
+  assert.equal(rows.filter((row) => /,Small,(Ops|Sales|Marketing) lead$/.test(row)).length, 4);
+  assert.equal(rows.filter((row) => row.endsWith(",,")).length, 22);
+  assert.deepEqual(page.copied, [PAGE_URL + NOTES_LINK]);
+  assert.equal(page.get("copy-status").textContent, "Link copied with the efforts and owners you set. Anyone with it can see them and these answers.");
+  assert.equal(page.get("link-note").textContent, "");
+  assert.deepEqual(page.replaced, []);
+
+  // The link opens to the same answers, the same scores and the same efforts and owners.
+  const opened = openPage(NOTES_LINK);
+  assert.deepEqual(opened.answers(), EXAMPLE.answers);
+  assert.equal(opened.get("overall-score").textContent, "39%, Ad hoc");
+  assert.deepEqual(opened.replaced, [PAGE_URL]);
+  assert.equal(opened.get("effort-ai-approval").value, "s");
+  assert.equal(opened.get("owner-reporting-attribution").value, "Marketing lead");
+  assert.equal(opened.get("effort-routing-target").value, "");
+  opened.get("plan-order").value = "effort";
+  opened.click("save-plan");
+  assert.equal(opened.downloads[0].text, page.downloads[1].text);
+  opened.click("copy-link");
+  assert.deepEqual(opened.copied, [PAGE_URL + NOTES_LINK]);
+});
+
+test("an effort and an owner follow their question when the ranks change, and drop out of the files when it is no longer a gap", () => {
+  const page = openPage();
+  page.click("load-example");
+  setNote(page, "crm-duplicates", "s", "Ana");
+  assert.match(page.get("rest").children[5].textContent, /^How are duplicate accounts, contacts and leads handled\?/);
+  // Rank 9 becomes a top three gap.
+  page.pick("crm-duplicates", 0);
+  assert.equal(page.get("effort-crm-duplicates").value, "s");
+  assert.equal(page.get("owner-crm-duplicates").value, "Ana");
+  // Answered at a high level it is not a gap, has no fields, and is in no file and no link.
+  page.pick("crm-duplicates", 3);
+  page.click("save-csv");
+  page.click("save-plan");
+  page.click("copy-link");
+  assert.ok(page.downloads[0].text.split("\r\n")[0].endsWith(",Free tool,Why it ranks here"));
+  assert.doesNotMatch(page.downloads[1].text, /Effort|Owner|Ana/);
+  assert.match(page.copied[0], /#a=[0-3nx-]{30}$/);
+  // Back to a gap, they are still there.
+  page.pick("crm-duplicates", 1);
+  assert.equal(page.get("owner-crm-duplicates").value, "Ana");
+  page.click("copy-link");
+  assert.match(page.copied[1], /&e=s-{29}&o=0-{29}&n=Ana$/);
+});
+
+test("Clear answers, Load an example and a link with none each take the efforts and owners away", () => {
+  for (const reset of [(page) => page.click("clear"), (page) => page.click("load-example"), (page) => page.openLink("#a=12101310022123112n1x301120n102")]) {
+    const page = openPage();
+    page.click("load-example");
+    setNote(page, "ai-undo", "m", "Ana");
+    reset(page);
+    page.click("load-example");
+    assert.equal(page.get("effort-ai-undo").value, "");
+    assert.equal(page.get("owner-ai-undo").value, "");
+    page.click("copy-link");
+    assert.deepEqual(page.copied, [PAGE_URL + "#a=12101310022123112n1x301120n102"]);
+  }
+});
+
+test("owners that do not fit are left out of the link, and the page says so in a line that stays", () => {
+  const page = openPage();
+  page.click("load-example");
+  const gaps = Score.score(AREAS, QUESTIONS, EXAMPLE.answers).gaps;
+  gaps.forEach((gap, index) => setNote(page, gap.question.id, index % 2 ? "s" : "l", "Person with a long name number " + index));
+  page.click("copy-link");
+  assert.match(page.copied[0], /#a=12101310022123112n1x301120n102&e=[-sl]{30}$/);
+  assert.ok(page.copied[0].length <= PAGE_URL.length + 200);
+  assert.equal(
+    page.get("copy-status").textContent,
+    "Link copied without the owners. They did not fit in the link, so they were left out. The efforts are in it. Anyone with it can see these answers."
+  );
+  assert.equal(page.get("link-note").textContent, "The last link you copied does not hold the owners. They did not fit in it.");
+  // The plan and the CSV still hold every owner.
+  page.click("save-plan");
+  assert.equal(page.downloads[0].text.match(/Owner: Person with a long name number \d+/g).length, 19);
+  // With fewer owners the next link holds them, and the line goes.
+  gaps.slice(2).forEach((gap) => setNote(page, gap.question.id, undefined, ""));
+  page.click("copy-link");
+  assert.match(page.copied[1], /&n=Person%20with%20a%20long%20name%20number%200,Person%20with%20a%20long%20name%20number%201$/);
+  assert.equal(page.get("link-note").textContent, "");
+});
+
+test("a hostile owner only ever lands as plain text, escaped in the plan, neutralized in the CSV and packed in the link", () => {
+  const page = openPage();
+  page.click("load-example");
+  const hostile = '=HYPERLINK("http://bad.example")<img src=x>';
+  const before = page.made.length;
+  setNote(page, "ai-written-rules", "s", hostile);
+  // Typing made no node. The text is the value of its own field and the text of one line.
+  assert.equal(page.made.length, before);
+  const holders = page.made.filter((node) => node.text.includes("bad.example") || String(node.value).includes("bad.example"));
+  assert.deepEqual(holders.map((node) => node.tagName + "." + node.className).sort(), ["input.", "p.gap-assigned print-only"]);
+  page.made.forEach((node) => {
+    Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes("bad.example"), key));
+    assert.ok(node.href === undefined || !String(node.href).includes("bad.example"));
+    assert.ok(node.id === undefined || !String(node.id).includes("bad"));
+  });
+  page.click("save-plan");
+  page.click("save-csv");
+  page.click("copy-link");
+  assert.ok(page.downloads[0].text.includes('   - Owner: =HYPERLINK("http\\://bad.example")&lt;img src\n'));
+  assert.doesNotMatch(page.downloads[0].text, /<img/);
+  const row = page.downloads[1].text.split("\r\n")[26];
+  assert.ok(row.endsWith(',Small,"\'=HYPERLINK(""http://bad.example"")<img src"'), row.slice(-70));
+  assert.match(page.copied[0], /^https:\/\/shenrydev\.github\.io\/GTM-Systems-Scorecard\/#a=[0-3nx-]{30}&e=[-s]{30}&o=[-0]{30}&n=[A-Za-z0-9_%-]+$/);
+  assert.deepEqual(page.downloads.map((file) => file.name), ["gtm-systems-scorecard-90-day-plan.md", "gtm-systems-scorecard-results.csv"]);
+  // The same name coming back in through a link lands in the same two places and nowhere else.
+  const opened = openPage(page.copied[0].slice(PAGE_URL.length));
+  assert.equal(opened.get("owner-ai-written-rules").value, '=HYPERLINK("http://bad.example")<img src');
+  opened.made.forEach((node) => {
+    if (node.text.includes("bad.example")) assert.equal(node.className, "gap-assigned print-only");
+    Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes("bad.example"), key));
+    assert.ok(node.href === undefined || !String(node.href).includes("bad.example"));
+  });
+});
+
+for (const [name, tail] of [
+  ["a script tag where the efforts go", "&e=<script>alert(document.domain)</scrip"],
+  ["a raw script tag as an owner", "&o=" + "0".repeat(30) + "&n=<script>alert(1)</script>"],
+  ["a packed line break in an owner", "&o=" + "0".repeat(30) + "&n=Ana%0A%23%20Heading"],
+  ["an owner of 41 characters", "&o=" + "0".repeat(30) + "&n=" + "N".repeat(41)],
+  ["a prototype key", "&__proto__[polluted]=1"],
+  ["a megabyte of owners", "&o=" + "0".repeat(30) + "&n=" + "N".repeat(1000000)],
+]) {
+  test(`a link with ${name} after good answers is ignored whole, answers and all`, () => {
+    const fragment = "#a=12101310022123112n1x301120n102" + tail;
+    const page = openPage(fragment);
+    assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+    assert.equal(page.get("results-body").hidden, true);
+    assert.deepEqual(page.replaced, []);
+    const marker = tail.slice(0, 14);
+    page.made.forEach((node) => {
+      assert.ok(!node.text.includes(marker));
+      assert.ok(!String(node.value).includes(marker));
+      Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes(marker)));
+    });
+    assert.equal(({}).polluted, undefined);
+    // Opened in a page with efforts set, it leaves them and the answers alone.
+    const open = openPage();
+    open.click("load-example");
+    setNote(open, "ai-undo", "m", "Ana");
+    open.openLink(fragment);
+    assert.deepEqual(open.answers(), EXAMPLE.answers);
+    assert.equal(open.get("owner-ai-undo").value, "Ana");
+    // Pasted in to compare, it is refused like any other text that is not a link.
+    open.get("earlier").value = fragment.slice(0, 2000);
+    open.click("compare");
+    assert.equal(open.get("compare-status").textContent, "That is not a link from this scorecard, so it was ignored. Nothing changed.");
+  });
+}
+
+test("efforts and owners are read and written in one place each, and an owner never reaches an attribute", () => {
+  const app = read("app.js");
+  const fields = app.slice(app.indexOf("function gapFields("), app.indexOf("// One gap: the question, the answer picked"));
+  assert.ok(fields.length > 0);
+  assert.match(fields, /notes\.efforts\[index\] = Score\.normalizeEffort\(select\.value\);/);
+  assert.match(fields, /notes\.owners\[index\] = Report\.cleanOwner\(input\.value\);/);
+  assert.match(fields, /input\.maxLength = Report\.MAX_OWNER;/);
+  assert.deepEqual(fields.match(/setAttribute\([^)]*\)/g), ['setAttribute("for", select.id)', 'setAttribute("for", input.id)']);
+  assert.doesNotMatch(fields, /href|location|history/);
+  // Whatever sets them, from a link or from nothing, goes through the same two checks.
+  const setter = app.slice(app.indexOf("function setNotes("), app.indexOf("// The efforts and owners of the questions that are gaps"));
+  assert.match(setter, /return Score\.normalizeEffort\(read && read\.efforts \? read\.efforts\[index\] : ""\);/);
+  assert.match(setter, /return Report\.cleanOwner\(read && read\.owners \? read\.owners\[index\] : ""\);/);
+  assert.equal(app.match(/notes = /g).length, 2);
+  assert.equal(app.match(/notes\.(efforts|owners)\[[a-z.]+\] = /g).length, 2);
+  assert.equal(app.match(/encodeWithNotes\(/g).length, 1);
+  const share = read("share.js");
+  assert.match(share, /if \(name === "" \|\| name\.length > limit \|\| CONTROL\.test\(name\)\) return null;/);
+  assert.match(share, /if \(fits && names\.length <= DIGITS\.length && withOwners\.length \+ 1 <= MAX_LENGTH\) \{/);
+});
+
 // The numbers and links in the README are checked against the code, so the
 // docs cannot drift from what the page does.
 const readme = read("README.md");
-const Score = require("../score.js");
-const { AREAS } = require("../questions.js");
 
 test("the README lists the other sixteen tools, gives no count of the series, and links only known places", () => {
   assert.match(readme, /This is one of a series of open source tools\./);

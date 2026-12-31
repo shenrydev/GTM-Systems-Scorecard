@@ -36,6 +36,14 @@
   // links through the strict reader, with the names typed beside them, live
   // only in the open page, and are gone on reload.
   var team = null;
+  // The effort and the owner set on each gap, one of each for every question
+  // by its position. An effort is one of three fixed ids or "". An owner is
+  // typed text, cleaned and cut to a fixed length, and only ever placed as
+  // plain text or as the value of its own field. They live only in the open
+  // page, and travel in a link only when "Copy link to these answers" is pressed.
+  var notes = { efforts: [], owners: [] };
+  // What the last link that was built holds, as Share.encodeWithNotes returned it.
+  var lastLink = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -124,6 +132,32 @@
     });
   }
 
+  // Sets the efforts and owners from a list of each, or takes them all away.
+  // Every effort is checked against the three fixed ids, and every owner is
+  // cleaned and cut, whatever was passed in.
+  function setNotes(read) {
+    notes = {
+      efforts: QUESTIONS.map(function (question, index) {
+        return Score.normalizeEffort(read && read.efforts ? read.efforts[index] : "");
+      }),
+      owners: QUESTIONS.map(function (question, index) {
+        return Report.cleanOwner(read && read.owners ? read.owners[index] : "");
+      }),
+    };
+  }
+
+  // The efforts and owners of the questions that are gaps right now. One set
+  // on a question that is no longer a gap is kept on the page but left out
+  // of the plan, the CSV and the link.
+  function gapNotes() {
+    var out = { efforts: QUESTIONS.map(function () { return ""; }), owners: QUESTIONS.map(function () { return ""; }) };
+    (lastResult ? lastResult.gaps : []).forEach(function (gap) {
+      out.efforts[gap.index] = notes.efforts[gap.index];
+      out.owners[gap.index] = notes.owners[gap.index];
+    });
+    return out;
+  }
+
   function context() {
     return {
       company: byId("company").value,
@@ -131,7 +165,80 @@
       levels: Score.LEVELS,
       answerText: Score.answerText,
       comparison: lastComparison,
+      notes: gapNotes(),
+      efforts: Score.EFFORTS,
     };
+  }
+
+  // The effort and owner set on one question, as one line for the printed report.
+  function assignedText(index) {
+    var parts = [];
+    Score.EFFORTS.forEach(function (size) {
+      if (size.id === notes.efforts[index]) parts.push(Report.EFFORT_LABEL + ": " + size.name + ".");
+    });
+    if (notes.owners[index] !== "") parts.push(Report.OWNER_LABEL + ": " + notes.owners[index] + ".");
+    return parts.join(" ");
+  }
+
+  // The two fields under a gap: an effort to pick and an owner to type. What
+  // is picked or typed is kept by the question's position, so it follows the
+  // question when the ranks change. The ids come from the data file.
+  function gapFields(gap, item) {
+    var index = gap.index;
+    var box = make("div", "gap-plan no-print");
+    var assigned = make("p", "gap-assigned print-only");
+    function refresh() {
+      var text = assignedText(index);
+      assigned.textContent = text;
+      assigned.hidden = text === "";
+    }
+
+    var effortField = make("div", "gap-field");
+    var effortLabel = make("label", "", Report.EFFORT_LABEL);
+    var select = make("select");
+    select.id = "effort-" + gap.question.id;
+    effortLabel.setAttribute("for", select.id);
+    [["", "Not set"]]
+      .concat(
+        Score.EFFORTS.map(function (size) {
+          return [size.id, size.name];
+        })
+      )
+      .forEach(function (pair) {
+        var choice = make("option", "", pair[1]);
+        choice.value = pair[0];
+        select.appendChild(choice);
+      });
+    select.value = notes.efforts[index];
+    select.addEventListener("change", function () {
+      notes.efforts[index] = Score.normalizeEffort(select.value);
+      refresh();
+    });
+    effortField.appendChild(effortLabel);
+    effortField.appendChild(select);
+    box.appendChild(effortField);
+
+    var ownerField = make("div", "gap-field gap-owner");
+    var ownerLabel = make("label", "", Report.OWNER_LABEL);
+    var input = make("input");
+    input.type = "text";
+    input.id = "owner-" + gap.question.id;
+    ownerLabel.setAttribute("for", input.id);
+    input.maxLength = Report.MAX_OWNER;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.value = notes.owners[index];
+    input.addEventListener("input", function () {
+      notes.owners[index] = Report.cleanOwner(input.value);
+      refresh();
+    });
+    ownerField.appendChild(ownerLabel);
+    ownerField.appendChild(input);
+    box.appendChild(ownerField);
+
+    refresh();
+    item.appendChild(box);
+    item.appendChild(assigned);
   }
 
   // One gap: the question, the answer picked, what good looks like, the
@@ -166,6 +273,7 @@
       row.appendChild(link);
       item.appendChild(row);
     }
+    gapFields(gap, item);
     return item;
   }
 
@@ -526,8 +634,11 @@
   // browser never sends to a server. The link is only built when someone asks
   // for it. The address bar is never updated while answering, so the answers
   // stay out of browser history. The company name is not part of the link.
+  // The efforts and owners set on the gaps go in too, when there are any.
+  // The owners are left out when they do not fit the link's fixed length.
   function answersLink() {
-    return location.href.split("#")[0] + "#" + Share.encode(readAnswers());
+    lastLink = Share.encodeWithNotes(readAnswers(), gapNotes());
+    return location.href.split("#")[0] + "#" + lastLink.text;
   }
 
   // Ticks the answers from a shared link, then removes them from the address.
@@ -535,11 +646,15 @@
   // ignored. The link's answers replace whatever was on the page, so an
   // earlier run being compared and the example's name go with them.
   function readHash() {
-    var answers = Share.decode(location.hash, QUESTIONS.length);
+    var fragment = location.hash;
+    var answers = Share.decode(fragment, QUESTIONS.length);
     if (answers === null) return false;
     linkDropped = dropEarlier();
     dropExampleName();
     applyAnswers(answers);
+    // The efforts and owners come through the same strict reader. A link
+    // with none takes away any that were set on the page.
+    setNotes(Share.decodeNotes(fragment, QUESTIONS.length));
     try {
       history.replaceState(null, "", location.href.split("#")[0]);
     } catch (error) {
@@ -578,6 +693,7 @@
     status.textContent = "Comparing with the earlier run. What changed is below.";
   }
 
+  setNotes(null);
   buildQuestions();
   renderLevels();
   byId("progress").max = QUESTIONS.length;
@@ -621,6 +737,7 @@
 
   byId("load-example").addEventListener("click", function () {
     var dropped = dropEarlier();
+    setNotes(null);
     applyAnswers(Data.EXAMPLE.answers);
     byId("company").value = Data.EXAMPLE.company;
     byId("print-company").textContent = Data.EXAMPLE.company;
@@ -631,6 +748,7 @@
 
   byId("clear").addEventListener("click", function () {
     var dropped = dropEarlier();
+    setNotes(null);
     applyAnswers([]);
     dropExampleName();
     render();
@@ -647,7 +765,16 @@
   });
 
   byId("copy-link").addEventListener("click", function () {
-    copyText(answersLink(), "Link copied. Anyone with it can see these answers.", "Copy this link by hand");
+    var link = answersLink();
+    var message = "Link copied. Anyone with it can see these answers.";
+    if (lastLink.left)
+      message =
+        "Link copied without the owners. They did not fit in the link, so they were left out." + (lastLink.efforts ? " The efforts are in it." : "") +
+        " Anyone with it can see these answers.";
+    else if (lastLink.efforts || lastLink.owners) message = "Link copied with the efforts and owners you set. Anyone with it can see them and these answers.";
+    copyText(link, message, "Copy this link by hand");
+    // Said in a line that stays, since a link that leaves something out should not do so quietly.
+    byId("link-note").textContent = lastLink.left ? "The last link you copied does not hold the owners. They did not fit in it." : "";
   });
 
   byId("save-csv").addEventListener("click", function () {
@@ -656,7 +783,7 @@
   });
 
   byId("save-plan").addEventListener("click", function () {
-    var text = Report.buildPlan(lastResult, Score.plan(lastResult.gaps), context());
+    var text = Report.buildPlan(lastResult, Score.plan(lastResult.gaps, byId("plan-order").value, gapNotes().efforts), context());
     saveFile(text, "text/markdown;charset=utf-8", PLAN_NAME, "Saved " + PLAN_NAME + ".");
   });
 

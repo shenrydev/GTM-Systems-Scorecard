@@ -171,15 +171,48 @@
     };
   }
 
+  // The three sizes of effort a gap can be given, and the two ways to order the plan.
+  var EFFORTS = [
+    { id: "s", name: "Small" },
+    { id: "m", name: "Medium" },
+    { id: "l", name: "Large" },
+  ];
+  var PLAN_ORDERS = ["rank", "effort"];
+
+  // Turns anything into one of the three effort ids, or "" for not set.
+  function normalizeEffort(value) {
+    return value === "s" || value === "m" || value === "l" ? value : "";
+  }
+
   // Splits the ranked gaps into a 90 day plan: ranks 1 to 3 in the first 30
   // days, 4 to 6 in days 31 to 60, 7 to 9 in days 61 to 90, the rest later.
-  function plan(gaps) {
+  // Which block a gap lands in is always decided by rank alone.
+  //   order "rank"    each block lists its gaps in rank order. This is the default.
+  //   order "effort"  inside each block the gaps marked as a small effort come
+  //                   first, and the rest keep their rank order.
+  // `efforts` holds one effort id for each question, by the question's position.
+  function plan(gaps, order, efforts) {
     var list = Array.isArray(gaps) ? gaps : [];
+    var sizes = Array.isArray(efforts) ? efforts : [];
+    var smallFirst = order === "effort";
+    function block(from, to) {
+      var part = list.slice(from, to);
+      if (!smallFirst) return part;
+      var small = part.filter(function (gap) {
+        return normalizeEffort(sizes[gap.index]) === "s";
+      });
+      return small.concat(
+        part.filter(function (gap) {
+          return normalizeEffort(sizes[gap.index]) !== "s";
+        })
+      );
+    }
     return {
+      order: smallFirst ? "effort" : "rank",
       phases: [
-        { name: "Days 1 to 30", gaps: list.slice(0, PLAN_SIZE) },
-        { name: "Days 31 to 60", gaps: list.slice(PLAN_SIZE, PLAN_SIZE * 2) },
-        { name: "Days 61 to 90", gaps: list.slice(PLAN_SIZE * 2, PLAN_SIZE * 3) },
+        { name: "Days 1 to 30", gaps: block(0, PLAN_SIZE) },
+        { name: "Days 31 to 60", gaps: block(PLAN_SIZE, PLAN_SIZE * 2) },
+        { name: "Days 61 to 90", gaps: block(PLAN_SIZE * 2, PLAN_SIZE * 3) },
       ],
       later: list.slice(PLAN_SIZE * 3),
     };
@@ -377,6 +410,9 @@
     answerText: answerText,
     isGap: isGap,
     score: score,
+    EFFORTS: EFFORTS,
+    PLAN_ORDERS: PLAN_ORDERS,
+    normalizeEffort: normalizeEffort,
     plan: plan,
     compare: compare,
     combine: combine,

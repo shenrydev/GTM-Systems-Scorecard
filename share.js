@@ -7,6 +7,10 @@
 //   n         "Not sure"
 //   x         "Does not apply"
 //   -         not answered
+// Two optional parts may follow, for the effort and the owner set on a gap:
+//   &e=       one character for each question: s, m or l, or - for not set
+//   &o=       one character for each question: which name owns it, or - for nobody
+//   &n=       the names, each one packed so it holds only letters, digits, _ % and -
 // Anything that is not exactly that is ignored whole.
 (function (root) {
   "use strict";
@@ -21,6 +25,12 @@
   var MAX_LINES_TEXT = 30000;
   // The longest a name in front of a run may be.
   var MAX_LABEL = 40;
+  // The longest an owner's name may be.
+  var MAX_OWNER = 40;
+  // The characters a packed name is made of.
+  var NAME = "[A-Za-z0-9_%-]+";
+  var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
+  var DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
   function encode(answers) {
     return (
@@ -35,17 +45,48 @@
     );
   }
 
-  // Returns an array of `count` answers, or null when the text is not a
-  // well formed set of answers for exactly that many questions. A leading
-  // "#" is allowed. Each character is turned into one of seven fixed values,
-  // so no text from the link is ever passed on.
-  function decode(fragment, count) {
-    if (typeof fragment !== "string" || !(count > 0) || count > MAX_LENGTH) return null;
-    if (fragment.length > MAX_LENGTH) return null;
-    var text = fragment.charAt(0) === "#" ? fragment.slice(1) : fragment;
-    if (text.length !== PREFIX.length + count || text.slice(0, PREFIX.length) !== PREFIX) return null;
-    var body = text.slice(PREFIX.length);
-    if (!/^[0-3nx-]+$/.test(body)) return null;
+  // A typed name made plain: control characters and line breaks become
+  // spaces, runs of spaces become one, and it is cut to `limit` characters
+  // without splitting a character in two.
+  function cleanName(value, limit) {
+    var text = typeof value === "string" ? value : "";
+    text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+    if (text.length <= limit) return text;
+    var kept = text.slice(0, limit);
+    var last = kept.charCodeAt(kept.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
+    return kept.trim();
+  }
+
+  // Packs a name so it holds only letters, digits, "_", "%" and "-". Returns
+  // null for text that cannot be packed, such as half of a character.
+  function packName(text) {
+    try {
+      return encodeURIComponent(text).replace(/[.!~*'()]/g, function (char) {
+        return "%" + char.charCodeAt(0).toString(16).toUpperCase();
+      });
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Unpacks a name, or returns null when it is not a packed name of 1 to
+  // `limit` characters with no control character and no stray spaces. The
+  // name is passed on as plain text for the caller to place as text.
+  function unpackName(packed, limit) {
+    if (!new RegExp("^" + NAME + "$").test(packed)) return null;
+    var name;
+    try {
+      name = decodeURIComponent(packed);
+    } catch (error) {
+      return null;
+    }
+    if (name === "" || name.length > limit || CONTROL.test(name)) return null;
+    return name === cleanName(name, limit) ? name : null;
+  }
+
+  // The characters of a body turned into answers, each one of seven fixed values.
+  function answersOf(body) {
     var answers = [];
     for (var i = 0; i < body.length; i++) {
       var char = body.charAt(i);
@@ -54,6 +95,125 @@
       else answers.push(Number(char));
     }
     return answers;
+  }
+
+  // Reads the efforts and owners that follow the answers. Returns null when
+  // the text is not exactly the optional parts described at the top.
+  function notesOf(rest, count) {
+    var efforts = [];
+    var owners = [];
+    for (var i = 0; i < count; i++) {
+      efforts.push("");
+      owners.push("");
+    }
+    if (rest === "") return { efforts: efforts, owners: owners };
+    var parts = new RegExp("^(?:&e=([-sml]{" + count + "}))?(?:&o=([-0-9a-z]{" + count + "})&n=(" + NAME + "(?:," + NAME + ")*))?$").exec(rest);
+    if (!parts) return null;
+    if (parts[1]) {
+      for (var e = 0; e < count; e++) if (parts[1].charAt(e) !== BLANK) efforts[e] = parts[1].charAt(e);
+    }
+    if (parts[2]) {
+      var names = parts[3].split(",");
+      if (names.length > DIGITS.length) return null;
+      var used = [];
+      for (var n = 0; n < names.length; n++) {
+        names[n] = unpackName(names[n], MAX_OWNER);
+        // A name that is not valid, or is there twice, refuses the whole link.
+        if (names[n] === null || names.indexOf(names[n]) !== n) return null;
+        used.push(false);
+      }
+      for (var o = 0; o < count; o++) {
+        var char = parts[2].charAt(o);
+        if (char === BLANK) continue;
+        var at = DIGITS.indexOf(char);
+        if (at >= names.length) return null;
+        owners[o] = names[at];
+        used[at] = true;
+      }
+      // A name nobody owns anything under refuses the whole link too.
+      if (used.indexOf(false) !== -1) return null;
+    }
+    return { efforts: efforts, owners: owners };
+  }
+
+  // Reads a whole fragment: the answers, and the efforts and owners when
+  // they are there. Returns null when the text is not well formed for exactly
+  // `count` questions. A leading "#" is allowed.
+  function parse(fragment, count) {
+    if (typeof fragment !== "string" || !(count > 0) || count > MAX_LENGTH) return null;
+    if (fragment.length > MAX_LENGTH) return null;
+    var text = fragment.charAt(0) === "#" ? fragment.slice(1) : fragment;
+    if (text.length < PREFIX.length + count || text.slice(0, PREFIX.length) !== PREFIX) return null;
+    var body = text.slice(PREFIX.length, PREFIX.length + count);
+    if (!/^[0-3nx-]+$/.test(body)) return null;
+    var notes = notesOf(text.slice(PREFIX.length + count), count);
+    if (notes === null) return null;
+    return { answers: answersOf(body), efforts: notes.efforts, owners: notes.owners };
+  }
+
+  // Returns an array of `count` answers, or null when the text is not a
+  // well formed set of answers for exactly that many questions. A leading
+  // "#" is allowed. Each character is turned into one of seven fixed values,
+  // so no text from the link is ever passed on. Efforts and owners after the
+  // answers must be well formed too, and are left out of what is returned.
+  function decode(fragment, count) {
+    var read = parse(fragment, count);
+    return read === null ? null : read.answers;
+  }
+
+  // Returns { efforts, owners }, one of each for every question, or null
+  // when decode above would return null. An effort is "s", "m", "l" or "".
+  // An owner is a name of up to MAX_OWNER characters or "". A link with
+  // neither gives them all as "".
+  function decodeNotes(fragment, count) {
+    var read = parse(fragment, count);
+    return read === null ? null : { efforts: read.efforts, owners: read.owners };
+  }
+
+  // Packs the answers with the efforts and owners set on them. `notes` is
+  // { efforts, owners }, one of each for every question. With none set the
+  // text is the same as encode() gives. The efforts always fit. The owners
+  // are left out when the whole text would be over MAX_LENGTH with its "#",
+  // when there are more names than there are marks for, or when a name
+  // cannot be packed. Returns { text, efforts, owners, left }: whether the
+  // text holds efforts, whether it holds owners, and whether owners were left out.
+  function encodeWithNotes(answers, notes) {
+    var count = answers.length;
+    var out = { text: encode(answers), efforts: false, owners: false, left: false };
+    var efforts = notes && Array.isArray(notes.efforts) ? notes.efforts : [];
+    var owners = notes && Array.isArray(notes.owners) ? notes.owners : [];
+    var sizes = "";
+    var marks = "";
+    var names = [];
+    var packed = [];
+    var fits = true;
+    for (var i = 0; i < count; i++) {
+      var effort = efforts[i];
+      sizes += effort === "s" || effort === "m" || effort === "l" ? effort : BLANK;
+      var owner = cleanName(owners[i], MAX_OWNER);
+      if (owner === "") {
+        marks += BLANK;
+        continue;
+      }
+      var at = names.indexOf(owner);
+      if (at === -1) {
+        at = names.push(owner) - 1;
+        packed.push(packName(owner));
+        if (packed[at] === null || packed[at] === "") fits = false;
+      }
+      marks += at < DIGITS.length ? DIGITS.charAt(at) : BLANK;
+    }
+    if (sizes.replace(/-/g, "") !== "") {
+      out.text += "&e=" + sizes;
+      out.efforts = true;
+    }
+    if (names.length === 0) return out;
+    var withOwners = out.text + "&o=" + marks + "&n=" + packed.join(",");
+    if (fits && names.length <= DIGITS.length && withOwners.length + 1 <= MAX_LENGTH) {
+      out.text = withOwners;
+      out.owners = true;
+    } else out.left = true;
+    return out;
   }
 
   // Reads the answers out of text someone pasted: a whole share link, or just
@@ -118,7 +278,7 @@
     return { runs: runs };
   }
 
-  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted, MAX_LINES_TEXT: MAX_LINES_TEXT, MAX_LABEL: MAX_LABEL, decodeLines: decodeLines };
+  var api = { PREFIX: PREFIX, MAX_LENGTH: MAX_LENGTH, MAX_PASTED: MAX_PASTED, encode: encode, decode: decode, decodePasted: decodePasted, MAX_LINES_TEXT: MAX_LINES_TEXT, MAX_LABEL: MAX_LABEL, decodeLines: decodeLines, MAX_OWNER: MAX_OWNER, cleanName: cleanName, decodeNotes: decodeNotes, encodeWithNotes: encodeWithNotes };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardShare = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
