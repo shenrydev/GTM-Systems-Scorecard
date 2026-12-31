@@ -440,6 +440,26 @@ thead th {
   stroke-opacity: 0.55;
 }
 
+/* One small line for each score across several runs, oldest on the left. */
+.line {
+  height: 1.8rem;
+}
+
+.line-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.line-dot {
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .levels,
 .strong {
   margin: 0.75rem 0 0;
@@ -593,7 +613,8 @@ a {
 
 /* Several people's answers side by side. The table of counts is wide, so it
    scrolls inside its own box and never pushes the page sideways. */
-.team > h2 {
+.team > h2,
+.history > h2 {
   margin-bottom: 1rem;
 }
 
@@ -724,13 +745,16 @@ main {
   }
 
   #results-title,
-  #team-title {
+  #team-title,
+  #history-title {
     display: none;
   }
 
-  .team {
+  .team,
+  .history {
     margin-top: 0.8rem;
   }
+
 
   .team-counts {
     font-size: 8pt;
@@ -785,6 +809,10 @@ main {
 
   .bar {
     height: 0.6rem;
+  }
+
+  .bar.line {
+    height: 1.2rem;
   }
 
   .levels li,

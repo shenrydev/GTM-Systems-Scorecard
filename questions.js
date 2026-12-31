@@ -537,6 +537,15 @@
       ["Sales lead", "a=12101330023123212n1x301n20n001"],
       ["Marketing lead", "a=2210031002212310211x30112nn103"],
     ],
+    // Four made-up runs by the same made-up company, oldest first, for
+    // trying "History of runs". Each is a name and the answers part of a
+    // share link. The last is the example above.
+    runs: [
+      ["Q1", "a=0100n100011112201n0x201n20n00-"],
+      ["Q2", "a=0110n110021123211n0x201130n00-"],
+      ["Q3", "a=11101210022123211n1x201130n001"],
+      ["Q4", "a=12101310022123112n1x301120n102"],
+    ],
   };
 
   var api = { AREAS: AREAS, TOOLS: TOOLS, QUESTIONS: QUESTIONS, EXAMPLE: EXAMPLE };

@@ -394,6 +394,48 @@
     return out;
   }
 
+  // How few and how many runs can be set in a row.
+  var MIN_RUNS = 3;
+  var MAX_RUNS = 12;
+
+  // Sets three or more runs of the same questions in a row, oldest first.
+  // `runs` is a list of { label, answers }, between MIN_RUNS and MAX_RUNS
+  // long. Returns null for anything else.
+  //   For each run: its name, its overall score and its score in each area.
+  //   For overall and each area: the score in every run, and the change from
+  //   the first run to the last, in percentage points, or null when either has no score.
+  //   `ends` is compare() of the first run and the last, which holds the gaps
+  //   that closed and the gaps that opened between the two.
+  function trend(areas, questions, runs) {
+    if (!Array.isArray(runs) || runs.length < MIN_RUNS || runs.length > MAX_RUNS) return null;
+    var results = runs.map(function (run) {
+      return score(areas, questions, run && run.answers);
+    });
+    var out = {};
+    out.runs = runs.map(function (run, position) {
+      var result = results[position];
+      var label = run && typeof run.label === "string" && run.label !== "" ? run.label : "Run " + (position + 1);
+      return { label: label, overall: side(result.overall), areas: result.areas.map(side), gaps: result.gaps.length };
+    });
+    var last = out.runs.length - 1;
+    function series(name, short, pick) {
+      var percents = out.runs.map(pick);
+      return { name: name, short: short, percents: percents, change: changeOf(percents[0], percents[last]) };
+    }
+    out.overall = series("Overall", "Overall", function (run) {
+      return run.overall.percent;
+    });
+    out.areas = areas.map(function (area, index) {
+      var line = series(area.name, area.short, function (run) {
+        return run.areas[index].percent;
+      });
+      line.id = area.id;
+      return line;
+    });
+    out.ends = compare(results[0], results[last]);
+    return out;
+  }
+
   var api = {
     MAX_POINTS: MAX_POINTS,
     NOT_SURE: NOT_SURE,
@@ -416,6 +458,9 @@
     plan: plan,
     compare: compare,
     combine: combine,
+    MIN_RUNS: MIN_RUNS,
+    MAX_RUNS: MAX_RUNS,
+    trend: trend,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardScore = api;

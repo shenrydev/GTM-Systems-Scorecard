@@ -276,7 +276,7 @@ test("the chart sets its own attributes from a fixed list and its lengths from c
   assert.match(chart, /function clamp\(percent\)/);
   assert.match(chart, /width: clamp\(area\.percent\)/);
   const keys = [...chart.matchAll(/[{,]\s*"?([a-zA-Z-]+[a-zA-Z0-9]*)"?:/g)].map((m) => m[1]);
-  const allowed = ["class", "viewBox", "preserveAspectRatio", "aria-hidden", "focusable", "x", "y", "width", "height", "x1", "x2", "y1", "y2", "draw"];
+  const allowed = ["class", "viewBox", "preserveAspectRatio", "aria-hidden", "focusable", "x", "y", "width", "height", "x1", "x2", "y1", "y2", "draw", "points", "drawLines"];
   keys.forEach((key) => assert.ok(allowed.includes(key), `chart attribute ${key}`));
 });
 
@@ -322,6 +322,7 @@ test("the list of files in the project is pinned", () => {
     "style.css",
     "test/compare.test.js",
     "test/csv.test.js",
+    "test/history.test.js",
     "test/notes.test.js",
     "test/questions.test.js",
     "test/report.test.js",
@@ -371,10 +372,10 @@ test("the styles set no fixed width that could push a narrow screen sideways", (
 
 test("every control on the page has a label, and every button has words on it", () => {
   const ids = [...html.matchAll(/<(?:input|select|textarea|progress)\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "plan-order", "team-links", "team-copy-text"]);
+  assert.deepEqual(ids, ["company", "progress", "copy-text", "earlier", "plan-order", "team-links", "team-copy-text", "history-links", "history-copy-text"]);
   ids.forEach((id) => assert.match(html, new RegExp(`<label for="${id}"`), `${id} has no label`));
   const buttons = [...html.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)];
-  assert.equal(buttons.length, 16);
+  assert.equal(buttons.length, 21);
   buttons.forEach((m) => {
     assert.ok(m[1].trim().length > 3, m[0]);
     assert.match(m[0], /type="button"/);
@@ -1100,7 +1101,11 @@ test("pasted lines reach one function, the strict reader, and are never opened, 
   assert.match(reader, /var read = Share\.decodeLines\(box\.value, QUESTIONS\.length, Score\.MIN_PEOPLE, Score\.MAX_PEOPLE\);/);
   assert.match(reader, /if \(!read\.runs\) \{\s+status\.textContent = teamError\(read\);\s+return;/);
   assert.match(reader, /return \{ label: Report\.cleanCompany\(run\.label\), answers: Score\.normalizeAnswers\(QUESTIONS, run\.answers\) \};/);
-  assert.equal(app.match(/decodeLines\(/g).length, 1);
+  // The reader is called in one more place, for the history of runs, with limits of its own.
+  assert.deepEqual(app.match(/Share\.decodeLines\([^;]+;/g), [
+    "Share.decodeLines(pasted.value, QUESTIONS.length, Score.MIN_RUNS, Score.MAX_RUNS);",
+    "Share.decodeLines(box.value, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);",
+  ]);
   // The box is read in that function only. The other uses write the page's own text into it, or empty it.
   assert.deepEqual(app.match(/byId\("team-links"\)[^;\n]*/g), ['byId("team-links")', 'byId("team-links")', 'byId("team-links").value = Data.EXAMPLE.people', 'byId("team-links").value = ""']);
   assert.equal(app.match(/box\.value/g).length, 6);
@@ -1122,8 +1127,8 @@ test("a fresh page shows no combined answers, and the section is left out of a p
   const flat = html.replace(/\s+/g, " ");
   assert.match(flat, /<section id="team" class="results team no-print" aria-labelledby="team-title">/);
   assert.match(read("app.js"), /byId\("team"\)\.className = shown \? "results team" : "results team no-print";/);
-  // The only class a script changes after a node is made is this one.
-  assert.deepEqual(read("app.js").match(/\.className = [^;]+;/g), ['.className = className;', '.className = "offscreen";', '.className = shown ? "results team" : "results team no-print";']);
+  // The only classes a script changes after a node is made are this one and the same for the history of runs.
+  assert.deepEqual(read("app.js").match(/\.className = [^;]+;/g), ['.className = className;', '.className = "offscreen";', '.className = shown ? "results team" : "results team no-print";', '.className = shown ? "results history" : "results history no-print";']);
 });
 
 test("the three made-up people combine into the figures the scoring tests expect", () => {
@@ -1229,7 +1234,7 @@ test("when the clipboard is not there the combined summary goes to its own read-
   // A clipboard that refuses, as on a page opened from a file.
   const app = read("app.js");
   assert.match(app, /else showCopyBox\(text, boxLabel, prefix\);/);
-  assert.match(app, /prefix = prefix === "team-" \? prefix : "";/);
+  assert.match(app, /prefix = prefix === "team-" \|\| prefix === "history-" \? prefix : "";/);
   assert.match(app, /statusId = statusId === "team-copy-status" \? statusId : "copy-status";/);
   assert.match(html, /<textarea id="team-copy-text" rows="8" readonly><\/textarea>/);
   assert.equal(page.get("team-copy-box").hidden, true);
@@ -1393,7 +1398,7 @@ test("people who all agree get a plain line and no list of disagreements", () =>
 
 test("the combined results print, and the box, its buttons and the copy box do not", () => {
   const flat = html.replace(/\s+/g, " ");
-  const section = flat.slice(flat.indexOf('<section id="team"'), flat.indexOf("<footer>"));
+  const section = flat.slice(flat.indexOf('<section id="team"'), flat.indexOf('<section id="history"'));
   const controls = section.slice(0, section.indexOf('<div id="team-results" hidden>'));
   assert.match(controls, /<h2 id="team-title">Combine several people's answers<\/h2> <div class="no-print">/);
   ["team-links", "team-combine", "team-add", "team-example", "team-clear", "team-status"].forEach((id) => assert.ok(controls.includes(`id="${id}"`), id));
@@ -1683,6 +1688,305 @@ test("efforts and owners are read and written in one place each, and an owner ne
   const share = read("share.js");
   assert.match(share, /if \(name === "" \|\| name\.length > limit \|\| CONTROL\.test\(name\)\) return null;/);
   assert.match(share, /if \(fits && names\.length <= DIGITS\.length && withOwners\.length \+ 1 <= MAX_LENGTH\) \{/);
+});
+
+// History of runs. Three or more links are pasted one on each line, oldest
+// first, read by the strict reader, and set in a row.
+const RUNS_TEXT = EXAMPLE.runs.map((run) => run[0] + " " + run[1]).join("\n");
+const RUNS_OVERALL = "4 runs. Overall score: 19%, Ad hoc in the first run. 39%, Ad hoc in the last. Up 20 percentage points.";
+
+function pasteAndShow(page, text) {
+  page.get("history-links").value = text;
+  page.click("history-show");
+}
+
+test("pasted runs reach one function, the strict reader, and are never opened, stored or written out", () => {
+  const app = read("app.js");
+  const reader = app.slice(app.indexOf("function showPastedRuns()"), app.indexOf("// What to say when the pasted lines are refused."));
+  assert.ok(reader.length > 0);
+  assert.match(reader, /var read = Share\.decodeLines\(pasted\.value, QUESTIONS\.length, Score\.MIN_RUNS, Score\.MAX_RUNS\);/);
+  assert.match(reader, /if \(!read\.runs\) \{\s+status\.textContent = trendError\(read\);\s+return;/);
+  assert.match(reader, /return \{ label: Report\.cleanCompany\(run\.label\), answers: Score\.normalizeAnswers\(QUESTIONS, run\.answers\) \};/);
+  assert.doesNotMatch(reader, /href|location|history\.|setAttribute|window\.open|new URL|createElement|make\(/);
+  // The box is read in that function only. The other uses write the page's own text into it, or empty it.
+  assert.deepEqual(app.match(/byId\("history-links"\)[^;\n]*/g), ['byId("history-links")', 'byId("history-links")', 'byId("history-links").value = Data.EXAMPLE.runs', 'byId("history-links").value = ""']);
+  assert.equal(app.match(/pasted\.value/g).length, 6);
+  // A refusal names a line by its number and nothing else from the text.
+  const errors = app.slice(app.indexOf("function trendError("), app.indexOf("// Reads the pasted runs with the same strict reader"));
+  assert.ok(errors.length > 0);
+  assert.doesNotMatch(errors, /value|label\b(?!")|runs\b(?!")/);
+  assert.match(html, /<textarea id="history-links" rows="5" maxlength="30000" autocomplete="off" spellcheck="false"/);
+  // The browser's own history is touched once, to take a link's answers out of the address.
+  assert.equal(app.match(/\bhistory\.[a-zA-Z]/g).length, 1);
+});
+
+test("a fresh page shows no history, and the section is left out of a printed report", () => {
+  const page = openPage();
+  assert.equal(page.get("history-results").hidden, true);
+  assert.equal(page.get("history-clear").hidden, true);
+  assert.equal(page.get("history").className, "results history no-print");
+  page.click("load-example");
+  assert.equal(page.get("history-results").hidden, true);
+  assert.match(html.replace(/\s+/g, " "), /<section id="history" class="results history no-print" aria-labelledby="history-title">/);
+  page.click("history-copy");
+  assert.deepEqual(page.copied, []);
+});
+
+test("the four made-up runs show the score across runs as a table and as lines, and the gaps between first and last", () => {
+  const page = openPage();
+  page.click("history-example");
+  assert.equal(page.get("history-links").value, RUNS_TEXT);
+  assert.equal(page.get("history-results").hidden, false);
+  assert.equal(page.get("history-clear").hidden, false);
+  assert.equal(page.get("history").className, "results history");
+  assert.equal(page.get("history-overall").textContent, RUNS_OVERALL);
+  assert.equal(page.get("history-status").textContent, "Four made-up runs loaded. The results are below.");
+  assert.deepEqual(page.get("history-head").children.map((cell) => [cell.textContent, cell.attributes.scope]), [
+    ["Run", "col"], ["Overall", "col"], ["CRM data", "col"], ["Routing", "col"], ["Pipeline", "col"], ["Reporting", "col"], ["Tools", "col"], ["AI readiness", "col"],
+  ]);
+  assert.deepEqual(page.get("history-rows").children.map((row) => row.children.map((cell) => cell.textContent)), [
+    ["Q1", "19%", "7%", "13%", "47%", "8%", "33%", "0%"],
+    ["Q2", "29%", "13%", "27%", "60%", "17%", "47%", "0%"],
+    ["Q3", "34%", "27%", "33%", "67%", "25%", "47%", "7%"],
+    ["Q4", "39%", "33%", "40%", "60%", "33%", "47%", "20%"],
+    ["Change, first to last", "Up 20", "Up 26", "Up 27", "Up 13", "Up 25", "Up 14", "Up 20"],
+  ]);
+  page.get("history-rows").children.forEach((row) => {
+    assert.deepEqual([row.children[0].tagName, row.children[0].attributes.scope], ["th", "row"]);
+    row.children.slice(1).forEach((cell) => assert.deepEqual([cell.tagName, cell.attributes.scope], ["td", undefined]));
+  });
+  assert.equal(
+    page.get("history-note").textContent,
+    "The runs are taken in the order they were pasted. The page does not know their dates. Changes are from the first run to the last, in percentage points." +
+      " 2 questions were not compared between the first run and the last. A question that was blank or marked Does not apply either time is left out."
+  );
+  // Seven lines: overall and the six areas, each with its last score beside it.
+  const chart = page.get("history-chart");
+  assert.equal(chart.children.length, 7);
+  assert.deepEqual(chart.children.map((row) => [row.children[0].textContent, row.children[2].textContent]), [
+    ["Overall", "39%"], ["CRM data", "33%"], ["Routing", "40%"], ["Pipeline", "60%"], ["Reporting", "33%"], ["Tools", "47%"], ["AI readiness", "20%"],
+  ]);
+  const overall = chart.children[0].children[1];
+  assert.equal(overall.tagName, "svg");
+  assert.deepEqual(overall.children.map((node) => node.tagName), ["rect", "line", "line", "line", "line", "polyline"]);
+  assert.equal(overall.children[5].attributes.points, "3,22.44 34.33,20.04 65.67,18.84 97,17.64");
+  assert.match(
+    chart.attributes["aria-label"],
+    /^Line chart of the overall score and the six area scores across 4 runs, oldest first\. Overall: 19%, 29%, 34%, 39%\. CRM data quality: 7%, 13%, 27%, 33%\. .*AI and agent readiness: 0%, 0%, 7%, 20%\. The table below has the same figures\.$/
+  );
+  const lists = page.get("history-lists").children;
+  assert.deepEqual(lists.filter((node) => node.tagName === "h4").map((node) => node.textContent), [
+    "Gaps closed between the first run and the last: 6",
+    "Gaps opened between the first run and the last: 1",
+  ]);
+  assert.deepEqual(lists.filter((node) => node.tagName === "ul").map((node) => node.children.length), [6, 1]);
+  assert.equal(
+    lists[3].children[0].textContent,
+    "What happens between a deal being won and the customer being looked after? Pipeline and forecasting" +
+      "First run: A handoff record with standard fields is filled in for every won deal.Last run: There is a handoff meeting, but nothing is written down."
+  );
+  // The answers on the page, the comparison and the address are untouched.
+  assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+  assert.equal(page.get("results-body").hidden, true);
+  assert.equal(page.get("since-rows").children.length, 0);
+  assert.deepEqual(page.replaced, []);
+  assert.equal(page.location.href, PAGE_URL);
+});
+
+test("every point of every line is a pair of numbers inside the drawing, and a run with no score breaks the line", () => {
+  const page = openPage();
+  pasteAndShow(page, ["a=" + "x".repeat(30), "a=" + "0".repeat(30), "a=" + "3".repeat(30), "a=" + "-".repeat(29) + "1", "a=" + "2".repeat(30)].join("\n"));
+  const chart = page.get("history-chart");
+  const overall = chart.children[0].children[1];
+  // No score in the first run: the line starts at the second, and the dots are the four scored runs.
+  assert.deepEqual(overall.children.map((node) => node.tagName), ["rect", "line", "line", "line", "line", "polyline"]);
+  assert.equal(overall.children[5].attributes.points, "26.5,27 50,3 73.5,19.08 97,10.92");
+  // The fourth run has one answer, in the last area. Every other area's line stops at the third run and starts again at the fifth.
+  const crm = chart.children[1].children[1];
+  assert.deepEqual(crm.children.map((node) => node.tagName), ["rect", "line", "line", "polyline", "line"]);
+  assert.equal(crm.children[3].attributes.points, "26.5,27 50,3");
+  assert.equal(chart.children[1].children[2].textContent, "67%");
+  page.made.filter((node) => node.tagName === "polyline").forEach((node) => {
+    assert.match(node.attributes.points, /^\d+(\.\d+)?,\d+(\.\d+)?( \d+(\.\d+)?,\d+(\.\d+)?)+$/);
+    node.attributes.points.split(/[ ,]/).forEach((value, index) => assert.ok(Number(value) >= 0 && Number(value) <= (index % 2 ? 30 : 100), value));
+  });
+  page.made.filter((node) => node.tagName === "line" && node.attributes.class === "line-dot").forEach((node) => {
+    assert.equal(node.attributes.x1, node.attributes.x2);
+    assert.equal(node.attributes.y1, node.attributes.y2);
+    assert.ok(Number(node.attributes.x1) >= 3 && Number(node.attributes.x1) <= 97);
+    assert.ok(Number(node.attributes.y1) >= 3 && Number(node.attributes.y1) <= 27);
+  });
+  assert.match(chart.attributes["aria-label"], /Overall: no score, 0%, 100%, 33%, 67%\. CRM data quality: no score, 0%, 100%, no score, 67%\./);
+  assert.equal(page.get("history-rows").children[5].children[1].textContent, "No score last time");
+});
+
+test("whole links, old links and links with efforts work as runs, and names are optional", () => {
+  const page = openPage();
+  pasteAndShow(page, "2026-03 " + PAGE_URL + "#" + EXAMPLE.runs[0][1] + "\r\n\r\n" + PAGE_URL + "#" + EARLIER + "\r\n" + NOTES_LINK.slice(1) + "\r\n");
+  assert.equal(page.get("history-status").textContent, "Showing 3 runs, oldest first. The results are below.");
+  assert.deepEqual(page.get("history-rows").children.map((row) => row.children.slice(0, 2).map((cell) => cell.textContent)), [
+    ["2026-03", "19%"],
+    ["Run 2", "29%"],
+    ["Run 3", "39%"],
+    ["Change, first to last", "Up 20"],
+  ]);
+  // The links, and the owners one of them holds, are written nowhere but the box they were typed in.
+  page.made.forEach((node) => {
+    if (node.id === "history-links") return;
+    assert.ok(!node.text.includes("shenrydev.github.io"));
+    assert.ok(!node.text.includes("Ops lead"));
+    assert.ok(node.href === undefined || !String(node.href).includes("a="));
+  });
+});
+
+for (const [name, bad] of [
+  ["a script tag", "<script>alert(1)</script>"],
+  ["a script tag where the answers go", PAGE_URL + "#a=<script>alert(document.domain)</script>"],
+  ["a javascript address in front of real answers", "javascript:alert(1)//#" + EARLIER],
+  ["a data address in front of real answers", "data:text/html,<b>x</b>#" + EARLIER],
+  ["markup in front of real answers", '"><svg/onload=alert(1)>#' + EARLIER],
+  ["a prototype key", "__proto__[polluted]=1&constructor[prototype][y]=2"],
+  ["31 answers", "a=" + "1".repeat(31)],
+  ["a link to some other page", "https://bad.example/steal?x=1"],
+  ["a spreadsheet formula", '=HYPERLINK("http://bad.example","x")'],
+  ["good answers with a script tag where the efforts go", EARLIER + "&e=<script>alert(1)</script>"],
+]) {
+  test(`a history where one line is ${name} is refused whole and changes nothing`, () => {
+    const page = openPage();
+    const before = page.made.length;
+    pasteAndShow(page, "Ana " + EARLIER + "\n" + bad + "\nBen " + EXAMPLE.runs[0][1] + "\n" + EXAMPLE.runs[3][1]);
+    assert.equal(page.get("history-status").textContent, "Line 2 does not end in a link from this scorecard, so none were read. Nothing changed.");
+    assert.equal(page.get("history-results").hidden, true);
+    assert.equal(page.get("history").className, "results history no-print");
+    assert.equal(page.made.length, before);
+    const marker = bad.slice(0, 12);
+    page.made.forEach((node) => {
+      if (node.id === "history-links") return;
+      assert.ok(!node.text.includes(marker));
+      assert.ok(!node.text.includes("Ana"));
+      assert.ok(!String(node.value).includes(marker));
+      assert.ok(node.href === undefined || !String(node.href).includes(marker));
+      Object.keys(node.attributes).forEach((key) => assert.ok(!node.attributes[key].includes(marker)));
+    });
+    assert.equal(({}).polluted, undefined);
+    assert.deepEqual(page.replaced, []);
+    // The same paste on top of a good history leaves that history alone.
+    page.click("history-example");
+    pasteAndShow(page, "Ana " + EARLIER + "\n" + bad + "\n" + EARLIER);
+    assert.equal(page.get("history-overall").textContent, RUNS_OVERALL);
+    page.click("history-copy");
+    assert.ok(!page.copied[0].includes(marker));
+    assert.ok(!page.copied[0].includes("Ana"));
+  });
+}
+
+test("too few runs, too many, too much text, an empty link and a long name each get a plain message", () => {
+  const page = openPage();
+  const link = EXAMPLE.runs[3][1];
+  page.click("history-show");
+  assert.equal(page.get("history-status").textContent, "Paste at least 3 links first, oldest first, one on each line.");
+  pasteAndShow(page, link + "\n" + link);
+  assert.equal(page.get("history-status").textContent, "Paste at least 3 links, oldest first, one on each line.");
+  pasteAndShow(page, Array(13).fill(link).join("\n"));
+  assert.equal(page.get("history-status").textContent, "That is more than 12 lines, so none were read. Nothing changed.");
+  pasteAndShow(page, link + "\n" + link + "\n" + "x".repeat(30000));
+  assert.equal(page.get("history-status").textContent, "That is too much text, so it was not read. Nothing changed.");
+  pasteAndShow(page, link + "\n" + link + "\nAna a=" + "-".repeat(30));
+  assert.equal(page.get("history-status").textContent, "Line 3 is a link with no answers in it, so none were read. Nothing changed.");
+  pasteAndShow(page, link + "\n" + "N".repeat(41) + " " + link + "\n" + link);
+  assert.equal(page.get("history-status").textContent, "Line 2 has a name that is over 40 characters or is not plain text, so none were read. Nothing changed.");
+  assert.equal(page.get("history-results").hidden, true);
+  pasteAndShow(page, Array(12).fill(link).join("\n"));
+  assert.equal(page.get("history-status").textContent, "Showing 12 runs, oldest first. The results are below.");
+  assert.equal(page.get("history-rows").children.length, 13);
+});
+
+test("a hostile run name only ever lands as plain text in a table cell, and is escaped in the copied summary", () => {
+  const page = openPage();
+  const names = ['=HYPERLINK("http://bad.example")', "<img src=x onerror=alert(1)>", "[x](javascript:alert(1))", "__proto__"];
+  const before = page.made.length;
+  pasteAndShow(page, names.map((name, index) => name + " a=" + String(index).repeat(30)).join("\n"));
+  assert.deepEqual(page.get("history-rows").children.slice(0, 4).map((row) => row.children[0].textContent), names);
+  const added = page.made.slice(before);
+  added.forEach((node) => {
+    assert.ok(["tr", "th", "td", "div", "span", "svg", "rect", "line", "polyline", "h4", "ul", "li", "p", "strong", "#text"].includes(node.tagName), node.tagName);
+    assert.equal(node.href, undefined);
+    Object.keys(node.attributes).forEach((key) => {
+      assert.ok(["scope", "class", "viewBox", "preserveAspectRatio", "aria-hidden", "focusable", "x", "y", "width", "height", "x1", "x2", "y1", "y2", "points"].includes(key), key);
+      names.forEach((name) => assert.ok(!node.attributes[key].includes(name.slice(0, 8)), key));
+    });
+  });
+  // Each name is the text of one row header and nothing else. It is not in the chart or its label.
+  names.forEach((name) => assert.deepEqual(added.filter((node) => node.text.includes(name)).map((node) => node.tagName), ["th"]));
+  names.forEach((name) => assert.ok(!page.get("history-chart").attributes["aria-label"].includes(name)));
+  page.click("history-copy");
+  assert.equal(page.get("history-copy-status").textContent, "History copied.");
+  assert.ok(page.copied[0].includes('| =HYPERLINK("http\\://bad.example") | 0% |'));
+  assert.ok(page.copied[0].includes("| &lt;img src=x onerror=alert(1)&gt; | 33% |"));
+  assert.doesNotMatch(page.copied[0], /<img|[^\\]\[x\]/);
+  assert.equal(({}).polluted, undefined);
+  assert.deepEqual(page.downloads, []);
+});
+
+test("Add the answers on this page puts them on the last line as the text a link carries, without efforts or owners", () => {
+  const page = openPage();
+  page.click("history-add");
+  assert.equal(page.get("history-status").textContent, "Answer a question on this page first.");
+  assert.equal(page.get("history-links").value, "");
+  page.click("load-example");
+  page.get("company").value = "Secret Co";
+  setNote(page, "ai-undo", "m", "Ana");
+  page.get("history-links").value = EXAMPLE.runs.slice(0, 2).map((run) => run[0] + " " + run[1]).join("\n");
+  page.click("history-add");
+  assert.equal(page.get("history-links").value, "Q1 " + EXAMPLE.runs[0][1] + "\nQ2 " + EXAMPLE.runs[1][1] + "\n" + EXAMPLE.runs[3][1] + "\n");
+  assert.ok(!/Secret|Ana/.test(page.get("history-links").value));
+  page.click("history-show");
+  assert.deepEqual(page.get("history-rows").children.map((row) => row.children[1].textContent), ["19%", "29%", "39%", "Up 20"]);
+  assert.deepEqual(page.replaced, []);
+});
+
+test("the history stays through Clear answers, Load an example and an opened link, leaves the other outputs alone, and goes with Remove", () => {
+  const page = openPage();
+  page.click("history-example");
+  page.click("load-example");
+  page.click("clear");
+  page.openLink("#a=" + "3".repeat(30));
+  assert.equal(page.get("history-overall").textContent, RUNS_OVERALL);
+  page.click("copy-summary");
+  page.click("save-csv");
+  page.click("copy-link");
+  assert.ok(!page.copied[0].includes("history of runs"));
+  assert.ok(!page.downloads[0].text.includes("Q1"));
+  assert.equal(page.copied[1], PAGE_URL + "#a=" + "3".repeat(30));
+  // The two-run comparison still works beside it.
+  pasteAndCompare(page, EARLIER);
+  assert.match(page.get("since-overall").textContent, /^Overall score: 29%, Ad hoc last time\. 100%, Engineered now\. Up 71 percentage points\.$/);
+  assert.equal(page.get("history-overall").textContent, RUNS_OVERALL);
+  page.click("history-copy");
+  assert.equal(page.copied[2].split("\n")[0], "## GTM Systems Scorecard, history of runs");
+  page.click("history-clear");
+  assert.equal(page.get("history-results").hidden, true);
+  assert.equal(page.get("history-clear").hidden, true);
+  assert.equal(page.get("history").className, "results history no-print");
+  assert.equal(page.get("history-links").value, "");
+  assert.equal(page.get("history-overall").textContent, "");
+  ["history-chart", "history-head", "history-rows", "history-lists"].forEach((id) => assert.equal(page.get(id).children.length, 0, id));
+  assert.equal(page.get("history-status").textContent, "History removed.");
+  assert.equal(page.get("since").hidden, false);
+});
+
+test("the history prints, and the box, its buttons and the copy box do not", () => {
+  const flat = html.replace(/\s+/g, " ");
+  const section = flat.slice(flat.indexOf('<section id="history"'), flat.indexOf("<footer>"));
+  const controls = section.slice(0, section.indexOf('<div id="history-results" hidden>'));
+  assert.match(controls, /<h2 id="history-title">History of runs<\/h2> <div class="no-print">/);
+  ["history-links", "history-show", "history-add", "history-example", "history-clear", "history-status"].forEach((id) => assert.ok(controls.includes(`id="${id}"`), id));
+  const results = section.slice(section.indexOf('<div id="history-results" hidden>'));
+  assert.match(results, /<div class="actions no-print"> <button type="button" id="history-copy"/);
+  assert.match(results, /<div id="history-copy-box" class="copy-box no-print" hidden>/);
+  assert.equal(results.match(/no-print/g).length, 2);
+  assert.match(results, /This is not a benchmark against other companies\./);
+  assert.match(read("style.css"), /\.line-path \{[^}]*fill: none;[^}]*vector-effect: non-scaling-stroke;/);
 });
 
 // The numbers and links in the README are checked against the code, so the

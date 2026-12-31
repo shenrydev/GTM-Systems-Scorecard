@@ -288,6 +288,66 @@
         </div>
       </section>
 
+      <section id="history" class="results history no-print" aria-labelledby="history-title">
+        <h2 id="history-title">History of runs</h2>
+        <div class="no-print">
+          <p class="body">
+            Saved a link each time you took this? Paste three or more of them here, oldest first,
+            one on each line, and the page shows the overall score and each area score across the
+            runs, and which gaps closed and which opened between the first run and the last.
+          </p>
+          <div class="field">
+            <label for="history-links">One saved link on each line, oldest first, 3 to 12</label>
+            <textarea id="history-links" rows="5" maxlength="30000" autocomplete="off" spellcheck="false" aria-describedby="history-help"></textarea>
+            <p class="help" id="history-help">
+              To name a run, type the name first, such as a date, then a space, then the link. The
+              part from "a=" on is enough. The links are read on this page. They are never opened,
+              stored or sent.
+            </p>
+          </div>
+          <div class="actions">
+            <button type="button" id="history-show" class="button">Show history</button>
+            <button type="button" id="history-add" class="button">Add the answers on this page as the latest run</button>
+            <button type="button" id="history-example" class="button">Load four made-up runs</button>
+            <button type="button" id="history-clear" class="button" hidden>Remove history</button>
+            <span id="history-status" class="help" role="status"></span>
+          </div>
+        </div>
+
+        <div id="history-results" hidden>
+          <p class="print-only" id="history-print-title">History of runs</p>
+          <p class="body" id="history-overall"></p>
+          <p class="help">
+            Each run is a set of self-reported answers. This is not a benchmark against other
+            companies. If different people answered each time, some of the change is the person,
+            not the systems.
+          </p>
+          <div class="actions no-print">
+            <button type="button" id="history-copy" class="button">Copy history as Markdown</button>
+            <span id="history-copy-status" class="help" role="status"></span>
+          </div>
+          <div id="history-copy-box" class="copy-box no-print" hidden>
+            <label for="history-copy-text" id="history-copy-box-label">Copy this text by hand</label>
+            <textarea id="history-copy-text" rows="8" readonly></textarea>
+          </div>
+
+          <h3 id="history-lines-title">Score across runs</h3>
+          <div id="history-chart" class="bar-chart" role="img"></div>
+          <div class="table-wrap" tabindex="0" role="region" aria-labelledby="history-lines-title">
+            <table id="history-table" class="team-counts">
+              <thead>
+                <tr id="history-head"></tr>
+              </thead>
+              <tbody id="history-rows"></tbody>
+            </table>
+          </div>
+          <p class="help" id="history-note"></p>
+
+          <h3 id="history-gaps-title">Gaps between the first run and the last</h3>
+          <div id="history-lists"></div>
+        </div>
+      </section>
+
       <footer>
         <p>
           Want to go through these results against your own systems?

@@ -53,7 +53,65 @@
     );
   }
 
-  var api = { draw: draw };
+  // Where a run sits across the chart, and how high a score sits in it.
+  function across(index, count) {
+    return count < 2 ? 50 : Math.round((3 + (index * 94) / (count - 1)) * 100) / 100;
+  }
+
+  function upTo(percent) {
+    return Math.round((27 - clamp(percent) * 0.24) * 100) / 100;
+  }
+
+  // Draws one small line for each series across the runs, oldest on the
+  // left. `series` is a list of { name, short, percents }, where a percent
+  // is a whole number or null for a run with no score. A run with no score
+  // breaks the line. Every position is a number worked out here from a
+  // clamped score, and the last score is written beside the line as text.
+  function drawLines(container, series) {
+    while (container.firstChild) container.removeChild(container.firstChild);
+    var words = [];
+    var runs = 0;
+    series.forEach(function (entry) {
+      var count = entry.percents.length;
+      runs = count;
+      var row = make("div", "bar-row");
+      row.appendChild(make("span", "bar-name", entry.short));
+      var svg = el("svg", { class: "bar line", viewBox: "0 0 100 30", preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false" });
+      svg.appendChild(el("rect", { class: "bar-track", x: 0, y: 0, width: 100, height: 30 }));
+      var stretch = [];
+      function finish() {
+        if (stretch.length > 1) svg.appendChild(el("polyline", { class: "line-path", points: stretch.join(" ") }));
+        stretch = [];
+      }
+      entry.percents.forEach(function (percent, index) {
+        if (percent === null) return finish();
+        var left = across(index, count);
+        var top = upTo(percent);
+        stretch.push(left + "," + top);
+        // A line of no length with round ends, which draws as a dot.
+        svg.appendChild(el("line", { class: "line-dot", x1: left, x2: left, y1: top, y2: top }));
+      });
+      finish();
+      row.appendChild(svg);
+      var last = count > 0 ? entry.percents[count - 1] : null;
+      row.appendChild(make("span", "bar-value", last === null ? "No score" : clamp(last) + "%"));
+      container.appendChild(row);
+      words.push(
+        entry.name + ": " +
+          entry.percents
+            .map(function (percent) {
+              return percent === null ? "no score" : clamp(percent) + "%";
+            })
+            .join(", ")
+      );
+    });
+    container.setAttribute(
+      "aria-label",
+      "Line chart of the overall score and the six area scores across " + runs + " runs, oldest first. " + words.join(". ") + ". The table below has the same figures."
+    );
+  }
+
+  var api = { draw: draw, drawLines: drawLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GtmScorecardChart = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

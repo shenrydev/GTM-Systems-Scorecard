@@ -306,6 +306,96 @@
     return lines.join("\n") + "\n";
   }
 
+  var TREND_TITLE = "History of runs";
+  var TREND_INTRO =
+    "Several runs of the same questions, set in a row, oldest first. Each run is a set of answers loaded from a link saved at the time.";
+  var TREND_NOTE =
+    "The runs are taken in the order they were pasted. The page does not know their dates. Changes are from the first run to the last, in percentage points.";
+  var TREND_CHANGE_LABEL = "Change, first to last";
+  // The two lists of gaps between the first run and the last, with the heading for each.
+  var TREND_LISTS = [
+    ["closed", "Gaps closed between the first run and the last"],
+    ["opened", "Gaps opened between the first run and the last"],
+  ];
+  // What goes in front of each of the two answers in those lists.
+  var TREND_ENDS = ["First run", "Last run"];
+
+  // The first line about a set of runs, the same on the page and in the summary.
+  // `trend` is what trend() in score.js returned.
+  function trendOverallText(trend) {
+    var first = trend.runs[0].overall;
+    var last = trend.runs[trend.runs.length - 1].overall;
+    var text = trend.runs.length + " runs. Overall score: " + scoreText(first) + " in the first run. " + scoreText(last) + " in the last.";
+    var change = trend.overall.change;
+    if (change === null) return text;
+    return text + " " + changeText(change) + (change === 0 ? "." : " percentage points.");
+  }
+
+  // The cells of the table of runs: a header row, one row for each run and a
+  // last row with the change from the first run to the last. The run names
+  // are typed text, so the caller places them as text or escapes them.
+  function trendRows(trend) {
+    var series = [trend.overall].concat(trend.areas);
+    var rows = [
+      ["Run"].concat(
+        series.map(function (entry) {
+          return entry.short;
+        })
+      ),
+    ];
+    trend.runs.forEach(function (run, position) {
+      rows.push(
+        [run.label].concat(
+          series.map(function (entry) {
+            return percentText(entry.percents[position]);
+          })
+        )
+      );
+    });
+    rows.push(
+      [TREND_CHANGE_LABEL].concat(
+        series.map(function (entry) {
+          return changeText(entry.change, entry.percents[0], entry.percents[entry.percents.length - 1]);
+        })
+      )
+    );
+    return rows;
+  }
+
+  // The Markdown summary of a set of runs. The run names go through the same
+  // escape as the company name.
+  function buildTrendSummary(trend, context) {
+    var lines = [heading(TITLE + ", " + TREND_TITLE.toLowerCase(), context.company), "", TREND_INTRO, "", DISCLAIMER, ""];
+    lines.push("- **Runs:** " + trend.runs.length);
+    lines.push("- **Overall score:** " + trendOverallText(trend).replace(/^\d+ runs\. Overall score: /, ""));
+    lines.push("- **Gaps closed between the first run and the last:** " + trend.ends.closed.length);
+    lines.push("- **Gaps opened between the first run and the last:** " + trend.ends.opened.length);
+    lines.push("", "### Score across runs", "");
+    trendRows(trend).forEach(function (row, position) {
+      var cells = row.map(function (cell, column) {
+        return column === 0 && position > 0 && position <= trend.runs.length ? esc(cell, MAX_COMPANY) : esc(cell);
+      });
+      lines.push("| " + cells.join(" | ") + " |");
+      if (position === 0) lines.push("|" + row.map(function () { return " --- |"; }).join(""));
+    });
+    lines.push("", TREND_NOTE);
+    TREND_LISTS.forEach(function (list) {
+      var entries = trend.ends[list[0]];
+      lines.push("", "### " + list[1], "");
+      if (entries.length === 0) lines.push("None.");
+      entries.forEach(function (entry) {
+        lines.push(
+          "- **" + esc(entry.question.text) + "** (" + esc(entry.area.name) + ")",
+          "   - " + TREND_ENDS[0] + ": " + esc(context.answerText(entry.question, entry.before)),
+          "   - " + TREND_ENDS[1] + ": " + esc(context.answerText(entry.question, entry.now))
+        );
+      });
+    });
+    if (trend.ends.notCompared > 0)
+      lines.push("", trend.ends.notCompared + (trend.ends.notCompared === 1 ? " question was" : " questions were") + " not compared. " + NOT_COMPARED_NOTE);
+    return lines.join("\n") + "\n";
+  }
+
   var TEAM_TITLE = "Several people's answers";
   var TEAM_INTRO =
     "Several sets of answers to the same questions, set side by side. Each set is one person's own view, loaded from a link they saved.";
@@ -557,6 +647,14 @@
     buildSummary: buildSummary,
     buildPlan: buildPlan,
     buildCsvRows: buildCsvRows,
+    TREND_TITLE: TREND_TITLE,
+    TREND_NOTE: TREND_NOTE,
+    TREND_CHANGE_LABEL: TREND_CHANGE_LABEL,
+    TREND_LISTS: TREND_LISTS,
+    TREND_ENDS: TREND_ENDS,
+    trendOverallText: trendOverallText,
+    trendRows: trendRows,
+    buildTrendSummary: buildTrendSummary,
     TEAM_TITLE: TEAM_TITLE,
     TEAM_RULE: TEAM_RULE,
     TEAM_RANGE_NOTE: TEAM_RANGE_NOTE,

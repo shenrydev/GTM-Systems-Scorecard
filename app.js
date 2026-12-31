@@ -41,6 +41,10 @@
   // typed text, cleaned and cut to a fixed length, and only ever placed as
   // plain text or as the value of its own field. They live only in the open
   // page, and travel in a link only when "Copy link to these answers" is pressed.
+  // Three or more runs set in a row, oldest first, or null. They come from
+  // pasted links through the strict reader, with the names typed beside
+  // them, live only in the open page, and are gone on reload.
+  var trend = null;
   var notes = { efforts: [], owners: [] };
   // What the last link that was built holds, as Share.encodeWithNotes returned it.
   var lastLink = null;
@@ -338,16 +342,17 @@
     });
   }
 
-  // One question that changed between the two runs, with both answers.
-  function movedItem(entry) {
+  // One question that changed between two runs, with both answers. `ends`
+  // is the two fixed labels to put in front of them.
+  function movedItem(entry, ends) {
     var item = make("li", "gap");
     var title = make("p", "gap-title");
     title.appendChild(make("strong", "", entry.question.text));
     title.appendChild(make("span", "gap-area", " " + entry.area.name));
     item.appendChild(title);
     [
-      ["Last time", entry.before],
-      ["Now", entry.now],
+      [ends ? ends[0] : "Last time", entry.before],
+      [ends ? ends[1] : "Now", entry.now],
     ].forEach(function (side) {
       var row = make("p");
       row.appendChild(make("span", "gap-label", side[0] + ": "));
@@ -463,7 +468,7 @@
   }
 
   function copyText(text, doneMessage, boxLabel, prefix) {
-    prefix = prefix === "team-" ? prefix : "";
+    prefix = prefix === "team-" || prefix === "history-" ? prefix : "";
     function done() {
       setStatus(prefix + "copy-status", doneMessage);
     }
@@ -585,6 +590,99 @@
     });
   }
 
+  // The runs in a row: the first line, a small line for each score, a table
+  // of every run, and the gaps that closed and opened between the first run
+  // and the last. A run's name is typed text and is only ever placed as
+  // plain text. Everything else is a number worked out here or one of the
+  // fixed texts in the data file.
+  function renderTrend() {
+    var shown = trend !== null;
+    byId("history").className = shown ? "results history" : "results history no-print";
+    byId("history-results").hidden = !shown;
+    byId("history-clear").hidden = !shown;
+    byId("history-copy-box").hidden = true;
+    ["history-chart", "history-head", "history-rows", "history-lists"].forEach(function (id) {
+      empty(byId(id));
+    });
+    byId("history-overall").textContent = shown ? Report.trendOverallText(trend) : "";
+    byId("history-note").textContent = "";
+    if (!shown) return;
+
+    Chart.drawLines(byId("history-chart"), [trend.overall].concat(trend.areas));
+    var rows = Report.trendRows(trend);
+    rows[0].forEach(function (text) {
+      cell(byId("history-head"), "th", text, "col");
+    });
+    rows.slice(1).forEach(function (cells) {
+      var row = make("tr");
+      cells.forEach(function (text, column) {
+        cell(row, column === 0 ? "th" : "td", text, column === 0 ? "row" : "");
+      });
+      byId("history-rows").appendChild(row);
+    });
+    var note = Report.TREND_NOTE;
+    if (trend.ends.notCompared > 0)
+      note += " " + plural(trend.ends.notCompared, "question was", "questions were") + " not compared between the first run and the last. " + Report.NOT_COMPARED_NOTE;
+    byId("history-note").textContent = note;
+
+    var lists = byId("history-lists");
+    Report.TREND_LISTS.forEach(function (list) {
+      var entries = trend.ends[list[0]];
+      lists.appendChild(make("h4", "", list[1] + ": " + entries.length));
+      if (entries.length === 0) return;
+      var group = make("ul", "gaps moved");
+      entries.forEach(function (entry) {
+        group.appendChild(movedItem(entry, Report.TREND_ENDS));
+      });
+      lists.appendChild(group);
+    });
+  }
+
+  // What to say when the pasted runs are refused. The line number is the
+  // only thing taken from the text, and it is a number counted here.
+  function trendError(read) {
+    var where = "Line " + read.line;
+    if (read.error === "long") return "That is too much text, so it was not read. Nothing changed.";
+    if (read.error === "few") return "Paste at least " + Score.MIN_RUNS + " links, oldest first, one on each line.";
+    if (read.error === "many") return "That is more than " + Score.MAX_RUNS + " lines, so none were read. Nothing changed.";
+    if (read.error === "empty") return where + " is a link with no answers in it, so none were read. Nothing changed.";
+    if (read.error === "label") return where + " has a name that is over " + Share.MAX_LABEL + " characters or is not plain text, so none were read. Nothing changed.";
+    return where + " does not end in a link from this scorecard, so none were read. Nothing changed.";
+  }
+
+  // Reads the pasted runs with the same strict reader the combined answers
+  // go through. One bad line refuses them all. The links are never opened as
+  // addresses and never written to the page. What is kept is each line's
+  // answers, each one of seven fixed values, and the name typed beside it,
+  // until the history is removed or the page is closed.
+  function showPastedRuns() {
+    var pasted = byId("history-links");
+    var status = byId("history-status");
+    if (pasted.value === "") {
+      status.textContent = "Paste at least " + Score.MIN_RUNS + " links first, oldest first, one on each line.";
+      return;
+    }
+    var read = Share.decodeLines(pasted.value, QUESTIONS.length, Score.MIN_RUNS, Score.MAX_RUNS);
+    if (!read.runs) {
+      status.textContent = trendError(read);
+      return;
+    }
+    var set = Score.trend(
+      AREAS,
+      QUESTIONS,
+      read.runs.map(function (run) {
+        return { label: Report.cleanCompany(run.label), answers: Score.normalizeAnswers(QUESTIONS, run.answers) };
+      })
+    );
+    if (set === null) {
+      status.textContent = trendError({ error: "few", line: 0 });
+      return;
+    }
+    trend = set;
+    renderTrend();
+    status.textContent = "Showing " + trend.runs.length + " runs, oldest first. The results are below.";
+  }
+
   // What to say when the pasted lines are refused. The line number is the
   // only thing taken from the text, and it is a number counted here.
   function teamError(read) {
@@ -700,6 +798,7 @@
   var opened = readHash();
   render();
   renderTeam();
+  renderTrend();
   if (opened) setStatus("start-status", "Answers loaded from the link.");
 
   window.addEventListener("hashchange", function () {
@@ -845,6 +944,47 @@
     if (team === null) return;
     var teamRows = Report.buildTeamCsvRows(team, context());
     saveFile("\ufeff" + Csv.serialize(teamRows), "text/csv;charset=utf-8", TEAM_NAME, "Saved " + TEAM_NAME + ".", "team-copy-status");
+  });
+
+  byId("history-show").addEventListener("click", showPastedRuns);
+
+  // Puts the answers ticked on this page on a new line at the end, as the
+  // same text a share link carries. What is already there is kept and not read.
+  byId("history-add").addEventListener("click", function () {
+    var answers = readAnswers();
+    var any = answers.some(function (answer) {
+      return answer !== null;
+    });
+    if (!any) {
+      byId("history-status").textContent = "Answer a question on this page first.";
+      return;
+    }
+    var pasted = byId("history-links");
+    pasted.value = pasted.value + (pasted.value === "" || /\n$/.test(pasted.value) ? "" : "\n") + Share.encode(answers) + "\n";
+    byId("history-status").textContent = "Added as the last line. Type a name in front of it if you like, then press Show history.";
+  });
+
+  byId("history-example").addEventListener("click", function () {
+    byId("history-links").value = Data.EXAMPLE.runs
+      .map(function (run) {
+        return run[0] + " " + run[1];
+      })
+      .join("\n");
+    showPastedRuns();
+    byId("history-status").textContent = "Four made-up runs loaded. The results are below.";
+  });
+
+  byId("history-clear").addEventListener("click", function () {
+    trend = null;
+    renderTrend();
+    byId("history-links").value = "";
+    byId("history-status").textContent = "History removed.";
+    byId("history-show").focus();
+  });
+
+  byId("history-copy").addEventListener("click", function () {
+    if (trend === null) return;
+    copyText(Report.buildTrendSummary(trend, context()), "History copied.", "Copy this summary by hand", "history-");
   });
 
   byId("print").addEventListener("click", function () {
