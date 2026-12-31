@@ -32,7 +32,14 @@
   var MAX_TEAM_LENGTH = 2000;
   // The characters a packed name is made of.
   var NAME = "[A-Za-z0-9_%-]+";
-  var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/;
+  // Characters a name may not hold when it is read from a link or a pasted
+  // line: control characters and line breaks, and the characters that take
+  // no room or change the direction text is shown in, such as a soft hyphen,
+  // a zero width space or a right-to-left override. A name with one of
+  // those can read as another name.
+  var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+  // The second kind alone. A typed name loses them without a space left behind.
+  var HIDDEN = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+/g;
   var DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
   function encode(answers) {
@@ -48,12 +55,13 @@
     );
   }
 
-  // A typed name made plain: control characters and line breaks become
+  // A typed name made plain: characters that take no room or change the
+  // direction of text are removed, control characters and line breaks become
   // spaces, runs of spaces become one, and it is cut to `limit` characters
   // without splitting a character in two.
   function cleanName(value, limit) {
     var text = typeof value === "string" ? value : "";
-    text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+    text = text.replace(HIDDEN, "").replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
     if (text.length <= limit) return text;
     var kept = text.slice(0, limit);
     var last = kept.charCodeAt(kept.length - 1);
@@ -74,7 +82,8 @@
   }
 
   // Unpacks a name, or returns null when it is not a packed name of 1 to
-  // `limit` characters with no control character and no stray spaces. The
+  // `limit` characters with no control character, no character that takes no
+  // room or changes the direction of text, and no stray spaces. The
   // name is passed on as plain text for the caller to place as text.
   function unpackName(packed, limit) {
     if (!new RegExp("^" + NAME + "$").test(packed)) return null;
@@ -251,7 +260,8 @@
   //   "many"   more than `max` lines
   //   "link"   a line whose last word is not a well formed set of answers
   //   "empty"  a line whose link has no answers in it
-  //   "label"  a line whose name is over MAX_LABEL characters or holds a control character
+  //   "label"  a line whose name is over MAX_LABEL characters or holds a control character,
+  //            or one that takes no room or changes the direction of text
   // The link goes through decodePasted above, so the same rules apply. The
   // name is passed on as plain text for the caller to place as text. An
   // unnamed line gets an empty label.
@@ -275,7 +285,7 @@
         return answer !== null;
       });
       if (!any) return { error: "empty", line: i + 1 };
-      if (label.length > MAX_LABEL || /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(label)) return { error: "label", line: i + 1 };
+      if (label.length > MAX_LABEL || CONTROL.test(label)) return { error: "label", line: i + 1 };
       runs.push({ label: label, answers: answers });
     }
     return { runs: runs };

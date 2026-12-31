@@ -816,9 +816,12 @@
   function readTeamLink(fragment) {
     var read = Share.decodeTeam(fragment, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE);
     if (read === null) return false;
+    // The reader of pasted lines drops one ":", "," or "=" after a name. A name
+    // that itself ends in one gets a ":" after it to be dropped, and so comes
+    // back whole.
     byId("team-links").value = read.runs
       .map(function (run) {
-        return (run.label === "" ? "" : run.label + " ") + Share.encode(run.answers);
+        return (run.label === "" ? "" : run.label + (/[:,=]$/.test(run.label) ? ": " : " ")) + Share.encode(run.answers);
       })
       .join("\n");
     byId("team-rule-pick").value = read.rule === "common" ? "common" : "lowest";

@@ -140,7 +140,7 @@ Between Q1 and Q4, 6 gaps closed and 1 opened. The number of gaps in each run go
 Two people at the same company often answer differently, and the difference is worth a conversation. Ask each person to answer on their own and send you the link from "Copy link to these answers". Then paste the links into "Combine several people's answers" at the bottom of the page, one on each line, and press Combine.
 
 - Two to twelve lines. The whole link works, and so does just the part from `a=` on. A link saved before this feature existed works as it is.
-- To name a line, type the name first, then a space, then the link: `Ops lead a=...`. A name is optional and can be up to 40 characters. A line with no name is called Person 1, Person 2 and so on.
+- To name a line, type the name first, then a space, then the link: `Ops lead a=...`. A name is optional and can be up to 40 characters. A line with no name is called Person 1, Person 2 and so on. One `:`, `,` or `=` typed right after a name is not part of the name: `Ops lead: a=...` names the line `Ops lead`.
 - "Add the answers on this page" puts the answers ticked above on a new line, so you can be one of the people.
 - Every line is read by the same strict reader a shared link goes through. If one line is not a link from this scorecard, the whole paste is refused with the number of that line, and nothing on the page changes. Nothing is opened, stored or sent.
 - The page then shows each person's overall score, the lowest and highest score in each area with the range between them, the questions where people disagree with who gave which answer, and a table of all 30 questions with the count of each answer.
@@ -180,7 +180,7 @@ Under the score ranges, the page turns the combined people into one set of answe
 The rule in use is written out on the page, in the combined summary and at the top of the plan. The combined set is scored like any other set of answers, and the page shows its overall score, its six area scores and its top three gaps.
 
 - "Download 90 day plan from the combined answers" saves a plan built from that one set, by rank alone. Efforts, owners and an earlier run belong to the answers on the page above, so they are not in it.
-- "Copy link to this combined set" makes a link that holds the rule, every person's answers and the names typed beside them. Opening it shows the same combined set again and leaves the questions above alone. The link can be up to 2000 characters after the address. If the names do not fit, the link is made without them, the people are numbered instead, and the page says so.
+- "Copy link to this combined set" makes a link that holds the rule, every person's answers and the names typed beside them. Opening it shows the same combined set again, with every name exactly as the link holds it, a name that ends in `:`, `,` or `=` included, and leaves the questions above alone. The link can be up to 2000 characters after the address. If the names do not fit, the link is made without them, the people are numbered instead, and the page says so.
 - The lowest answer given is the cautious reading: a gap that one person sees is a gap. The most common answer is the majority reading. Neither says who is right.
 
 For the three made-up people the lowest answer given comes to 33%, Ad hoc, with 20 gaps, and the most common answer comes to 38%, Ad hoc, with 20 gaps. By the lowest answer the six areas score 27%, 40%, 60%, 25%, 40% and 7%. The link to the set, with its three names, is 137 characters.
@@ -300,6 +300,7 @@ Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 - The first steps are starting points. They do not replace knowing your own systems.
 - The 90 day plan puts three gaps in each 30 days by rank alone. An effort is your own estimate in three sizes, and it only changes the order inside a block, never which block a gap is in. An owner is a name you typed. The page does not know who is free.
 - A shared link carries the answers, the efforts and, when they fit in 200 characters, the owners. It never carries the company name. Anyone who has the link can read what is in it.
+- Characters you cannot see are not kept in names. A soft hyphen, a zero width space or joiner, and the marks that change the direction text is shown in are removed from a company name and an owner before they are shown or written. A link or a pasted line whose name holds one is refused whole. So an emoji joined from several is shown as its parts. [SECURITY.md](SECURITY.md) lists the characters.
 - The printed report shows the top three gaps in full. From the fourth gap on it prints the question and the first step only.
 - A comparison is between two sets of self-reported answers. If a different person answered last time, some of the change is the person, not the systems.
 - An earlier link only compares if it has the same 30 questions in the same order. A fork that added, removed or reordered questions cannot read links from before the change.

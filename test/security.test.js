@@ -1116,7 +1116,7 @@ test("pasted lines reach one function, the strict reader, and are never opened, 
   assert.deepEqual(app.match(/byId\("team-links"\)[^;\n]*/g), ['byId("team-links")', 'byId("team-links").value = read.runs', 'byId("team-links")', 'byId("team-links").value = Data.EXAMPLE.people', 'byId("team-links").value = ""']);
   assert.equal(app.match(/box\.value/g).length, 6);
   // The one new write is a combined set from a link: checked names and fixed answer characters, as lines for this same reader.
-  assert.match(app, /byId\("team-links"\)\.value = read\.runs\s+\.map\(function \(run\) \{\s+return \(run\.label === "" \? "" : run\.label \+ " "\) \+ Share\.encode\(run\.answers\);\s+\}\)\s+\.join\("\\n"\);\s+byId\("team-rule-pick"\)\.value = read\.rule === "common" \? "common" : "lowest";\s+combinePasted\(\);/);
+  assert.match(app, /byId\("team-links"\)\.value = read\.runs\s+\.map\(function \(run\) \{\s+return \(run\.label === "" \? "" : run\.label \+ \(\/\[:,=\]\$\/\.test\(run\.label\) \? ": " : " "\)\) \+ Share\.encode\(run\.answers\);\s+\}\)\s+\.join\("\\n"\);\s+byId\("team-rule-pick"\)\.value = read\.rule === "common" \? "common" : "lowest";\s+combinePasted\(\);/);
   // Nothing in the reader builds a link, moves the page or sets an attribute.
   assert.doesNotMatch(reader, /href|location|history|setAttribute|window\.open|new URL|createElement|make\(/);
   // A refusal names a line by its number and nothing else from the text.
@@ -2486,4 +2486,137 @@ test("SECURITY.md names every script the page loads, and the count it gives is r
   ["index.html"].concat(scripts).forEach((name) => assert.ok(security.includes("`" + name + "`"), name));
   assert.match(security, /It is nine small files/);
   assert.equal(scripts.length + 1, 9);
+});
+
+// Characters that take no room on the line or change the direction text is
+// shown in. A name that holds one can read as another name.
+const HIDDEN = ["\u00ad", "\u061c", "\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2060", "\u2061", "\u2064", "\u2066", "\u2067", "\u2068", "\u2069", "\ufeff"];
+const HIDDEN_ANY = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+const codeOf = (char) => "U+" + char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+const ZEROS = "0".repeat(30);
+
+test("a link whose owner name holds an invisible or direction-changing character is refused whole", () => {
+  const Share = require("../share.js");
+  // The link from the report of this problem: the name reads as "reverted".
+  const reported = "#a=000000000000000000000000000000&o=000000000000000000000000000000&n=%E2%80%AEdetrever";
+  assert.equal(Share.decode(reported, 30), null);
+  assert.equal(Share.decodeNotes(reported, 30), null);
+  assert.equal(Share.decodePasted(reported, 30), null);
+  assert.deepEqual(Share.decodeNotes(reported.replace("%E2%80%AE", ""), 30).owners, QUESTIONS.map(() => "detrever"));
+  HIDDEN.forEach((char) => {
+    [char + "Ana", "A" + char + "na", "Ana" + char, "Ana B" + char + " C"].forEach((name) => {
+      const link = "#a=" + ZEROS + "&o=" + ZEROS + "&n=" + encodeURIComponent(name);
+      assert.equal(Share.decode(link, 30), null, codeOf(char));
+      assert.equal(Share.decodeNotes(link, 30), null, codeOf(char));
+      const team = "#t=l;" + ZEROS + ":" + encodeURIComponent(name) + ";" + ZEROS + ":Ben";
+      assert.equal(Share.decodeTeam(team, 30, 2, 12), null, codeOf(char));
+    });
+    // A pasted line with such a name refuses the paste, as a control character does.
+    assert.deepEqual(Share.decodeLines("A" + char + "na a=" + ZEROS + "\nBen a=" + ZEROS, 30, 2, 12), { error: "label", line: 1 }, codeOf(char));
+  });
+  assert.notEqual(Share.decodeTeam("#t=l;" + ZEROS + ":Ana;" + ZEROS + ":Ben", 30, 2, 12), null);
+  // The page leaves such a link alone: nothing is ticked and no name is set.
+  const page = openPage(reported);
+  assert.deepEqual(page.answers(), QUESTIONS.map(() => null));
+  assert.deepEqual(page.replaced, []);
+  page.made.forEach((node) => assert.ok(!node.text.includes("detrever") && !String(node.value).includes("detrever")));
+  const team = openPage("#t=l;" + ZEROS + ":%E2%80%AEdetrever;" + ZEROS + ":Ben");
+  assert.equal(team.get("team-links").value, "");
+  assert.equal(team.get("team-people-rows").children.length, 0);
+  assert.deepEqual(team.replaced, []);
+});
+
+test("typed names lose invisible and direction-changing characters before they reach a link, the page, Markdown or CSV", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  HIDDEN.forEach((char) => {
+    const typed = char + "An" + char + "a  Lee" + char;
+    assert.equal(Share.cleanName(typed, 40), "Ana Lee", codeOf(char));
+    assert.equal(Report.cleanOwner(typed), "Ana Lee", codeOf(char));
+    assert.equal(Report.cleanCompany(typed), "Ana Lee", codeOf(char));
+    assert.equal(Report.escapeMarkdown(typed), "Ana  Lee", codeOf(char));
+    const owners = QUESTIONS.map(() => "");
+    owners[0] = typed;
+    assert.ok(Share.encodeWithNotes(QUESTIONS.map(() => 0), { efforts: [], owners }).text.endsWith("&n=Ana%20Lee"), codeOf(char));
+    assert.ok(Share.encodeTeam("lowest", [{ label: typed, answers: QUESTIONS.map(() => 0) }, { label: "Ben", answers: QUESTIONS.map(() => 1) }]).text.includes(":Ana%20Lee;"), codeOf(char));
+  });
+  // Only what is hidden goes. Letters with marks, other scripts and paired characters stay.
+  ["Zoë Ångström", "山田 太郎", "علي", "Ana 😀", "O'Neil, Dana: ops=1"].forEach((name) => {
+    assert.equal(Share.cleanName(name, 40), name);
+    assert.equal(Report.cleanOwner(name), name);
+  });
+
+  // Through the page: an owner typed on a gap, into every file and the link.
+  const page = openPage();
+  page.click("load-example");
+  page.get("company").value = "\u202eAcme\u200b Co\ufeff";
+  setNote(page, "crm-duplicates", "s", "\u202eAn\u200ba\u2066 Lee\u2069\u00ad");
+  page.click("copy-summary");
+  page.click("copy-link");
+  page.click("save-csv");
+  page.click("save-plan");
+  assert.equal(page.copied.length, 2);
+  assert.equal(page.downloads.length, 2);
+  assert.equal(page.copied[0].split("\n")[0], "## GTM Systems Scorecard: Acme Co");
+  assert.match(page.copied[1], /&n=Ana%20Lee$/);
+  assert.equal(page.downloads[0].text.split("\r\n").filter((line) => line.endsWith(",Small,Ana Lee")).length, 1);
+  assert.ok(page.downloads[0].text.split("\r\n")[1].startsWith("Acme Co,"));
+  assert.match(page.downloads[1].text, /Owner: Ana Lee/);
+  // The first character of the CSV file is the mark that says it is UTF-8. It is the only one.
+  page.copied.concat(page.downloads.map((file) => file.text.replace(/^\ufeff/, ""))).forEach((text) => assert.doesNotMatch(text, HIDDEN_ANY));
+  assert.doesNotMatch(page.get("print-company").textContent, HIDDEN_ANY);
+
+  // A person's name in pasted lines is refused, and nothing is combined.
+  pasteAndCombine(page, "\u202eAna a=" + ZEROS + "\nBen a=" + ZEROS);
+  assert.equal(page.get("team-status").textContent, "Line 1 has a name that is over 40 characters or is not plain text, so none were read. Nothing changed.");
+  assert.equal(page.get("team-people-rows").children.length, 0);
+  page.get("history-links").value = "Q1\u200b a=" + ZEROS.replace(/0/g, "1") + "\nQ2 a=" + ZEROS.replace(/0/g, "2") + "\nQ3 a=" + ZEROS.replace(/0/g, "3");
+  page.click("history-show");
+  assert.match(page.get("history-status").textContent, /^Line 1 has a name that is over 40 characters or is not plain text/);
+});
+
+test("a link to a combined set gives back every name it can hold, exactly, through the page", () => {
+  const Share = require("../share.js");
+  const names = ["Dana:", "Ops,", "A=", "B :", "x::", ":", "=", ",", "a = b,", "Sales: lead", "Zoë, Ops=", "Plain"];
+  const runs = names.map((label, index) => ({ label, answers: QUESTIONS.map((question, at) => (at + index) % 4) }));
+  ["lowest", "common"].forEach((rule) => {
+    const packed = Share.encodeTeam(rule, runs);
+    assert.equal(packed.names, true);
+    assert.deepEqual(Share.decodeTeam(packed.text, 30, 2, 12).runs.map((run) => run.label), names);
+    const page = openPage("#" + packed.text);
+    assert.equal(page.get("team-status").textContent, "Combined 12 sets of answers. The results are below.");
+    assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), names);
+    // The link the page then makes is the link that was opened.
+    page.click("team-link");
+    assert.equal(page.copied[0], PAGE_URL + "#" + packed.text);
+    // The lines in the box are lines a person could paste: combining them again changes nothing.
+    page.click("team-combine");
+    assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), names);
+  });
+  // People with no name stay numbered, next to named ones.
+  const mixed = Share.encodeTeam("lowest", [runs[0], { label: "", answers: runs[1].answers }, runs[2]]);
+  const page = openPage("#" + mixed.text);
+  assert.deepEqual(page.get("team-people-rows").children.map((row) => row.children[0].textContent), ["Dana:", "Person 2", "A="]);
+  // A name typed with a ":" after it still loses that one mark, as the page says.
+  const typed = openPage();
+  pasteAndCombine(typed, "Dana: a=" + ZEROS + "\nBen, a=" + ZEROS);
+  assert.deepEqual(typed.get("team-people-rows").children.map((row) => row.children[0].textContent), ["Dana", "Ben"]);
+});
+
+test("the documents say which hidden characters a name may not hold and that a combined link gives names back whole", () => {
+  const security = read("SECURITY.md");
+  ["U+00AD", "U+061C", "U+200B to U+200F", "U+202A to U+202E", "U+2060 to U+2064", "U+2066 to U+2069", "U+FEFF"].forEach((range) => assert.ok(security.includes(range), range));
+  // Every character the documents name is one the code refuses in a link and removes from a typed name.
+  const Share = require("../share.js");
+  [0xad, 0x61c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff].forEach((code) => {
+    const char = String.fromCharCode(code);
+    assert.equal(Share.cleanName("A" + char + "b", 40), "Ab", code.toString(16));
+    assert.equal(Share.decodeTeam("t=l;" + ZEROS + ":A" + encodeURIComponent(char) + "b;" + ZEROS, 30, 2, 12), null, code.toString(16));
+  });
+  // The neighbours of those ranges are ordinary characters and are kept.
+  [0xac, 0xae, 0x200a, 0x2010, 0x2065, 0x206a].forEach((code) => assert.equal(Share.cleanName("A" + String.fromCharCode(code) + "b", 40).length, 3, code.toString(16)));
+  assert.match(security, /no control character, no line break, no character that takes no room or changes the direction of text, and no stray spaces/);
+  assert.match(security, /comes back exactly as the link held it/);
+  assert.match(readme, /Characters you cannot see are not kept in names\./);
+  assert.match(readme, /with every name exactly as the link holds it, a name that ends in `:`, `,` or `=` included/);
 });

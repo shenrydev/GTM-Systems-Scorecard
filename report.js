@@ -27,9 +27,15 @@
     return kept + "...";
   }
 
-  // The company name as typed, with line breaks and control characters
-  // turned into spaces, trimmed and cut to a fixed length without splitting
-  // a character in two.
+  // Characters that take no room or change the direction text is shown in:
+  // a soft hyphen, zero width spaces and joiners, direction marks, embeddings,
+  // overrides and isolates. They are removed from every typed value, so a
+  // name cannot read as another name. The same list as in share.js.
+  var HIDDEN = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+/g;
+
+  // The company name as typed, with hidden characters removed, line breaks
+  // and control characters turned into spaces, trimmed and cut to a fixed
+  // length without splitting a character in two.
   function cleanCompany(value) {
     return cleanText(value, MAX_COMPANY);
   }
@@ -37,7 +43,7 @@
   // The same cleaning for any typed value, cut to `limit` characters.
   function cleanText(value, limit) {
     var text = typeof value === "string" ? value : "";
-    text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+    text = text.replace(HIDDEN, "").replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
     if (text.length <= limit) return text;
     var kept = text.slice(0, limit);
     // The cut may fall inside a character made of two halves. Half of one is dropped.
@@ -52,7 +58,7 @@
   // backslash does not: the renderer joins the text back first.
   function escapeMarkdown(value, limit) {
     var text = String(value === undefined || value === null ? "" : value);
-    text = text.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").trim();
+    text = text.replace(HIDDEN, "").replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, " ").trim();
     text = cut(text, limit > 0 ? limit : 600);
     return text
       .replace(/\\/g, "\\\\")
