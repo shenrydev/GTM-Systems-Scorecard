@@ -2384,13 +2384,82 @@ test("the README's combined example matches a real run of the three lines it pri
   assert.equal(Report.TEAM_CSV_HEADERS[13], "People disagree");
 });
 
+test("the README's effort and owner example matches a real run of the link it prints", () => {
+  const Share = require("../share.js");
+  const section = readme.slice(readme.indexOf("## Effort, owner and the order of the plan"), readme.indexOf("## History of runs"));
+  const link = section.match(/```\r?\n(#a=[^\s`]+)\r?\n```/)[1];
+  assert.equal(link, NOTES_LINK);
+  assert.ok(section.includes(`That is ${link.length - 1} characters after the \`#\`.`));
+  const result = Score.score(AREAS, QUESTIONS, Share.decode(link, QUESTIONS.length));
+  assert.deepEqual(result.answers, EXAMPLE.answers);
+  const notes = Share.decodeNotes(link, QUESTIONS.length);
+  const small = result.gaps.filter((gap) => notes.efforts[gap.index] === "s").map((gap) => gap.rank);
+  assert.ok(section.includes(`Gaps ${small.slice(0, -1).join(", ")} and ${small[small.length - 1]} are marked small`));
+  const blocks = Score.plan(result.gaps, "effort", notes.efforts).phases.map((phase) => phase.gaps.map((gap) => gap.rank).join(", "));
+  assert.ok(section.includes(`the three blocks read ${blocks[0]}, then ${blocks[1]}, then ${blocks[2]}, and gap 10 stays after day 90`));
+  assert.equal(result.gaps.filter((gap) => notes.efforts[gap.index] !== "" || notes.owners[gap.index] !== "").length, 8);
+  assert.ok(section.includes("on eight of its gaps"));
+  assert.ok(section.includes(`an owner to type, up to ${Share.MAX_OWNER} characters`));
+  assert.ok(section.includes(`A link is never longer than ${Share.MAX_LENGTH} characters after the address.`));
+  // How many different names fit, worked out the way the README says.
+  const fits = (people) => Share.encodeWithNotes(EXAMPLE.answers, { efforts: [], owners: QUESTIONS.map((question, index) => (index < people ? "Owner " + index : "")) }).owners;
+  assert.deepEqual([fits(12), fits(13)], [true, false]);
+  assert.ok(section.includes('twelve names of the form "Owner 0" fit in the link and thirteen do not'));
+});
+
+test("the README's history example matches a real run of the four lines it prints", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  const section = readme.slice(readme.indexOf("## History of runs"), readme.indexOf("## Combine several people's answers"));
+  const pasted = section.match(/```\r?\n((?:Q[1-4] a=[0-3nx-]{30}\r?\n){4})```/)[1];
+  assert.deepEqual(pasted.trim().split(/\r?\n/), EXAMPLE.runs.map((run) => run[0] + " " + run[1]));
+  const trend = Score.trend(AREAS, QUESTIONS, Share.decodeLines(pasted, QUESTIONS.length, Score.MIN_RUNS, Score.MAX_RUNS).runs);
+  Report.trendRows(trend).forEach((row) => assert.ok(section.includes("| " + row.join(" | ") + " |"), row[0]));
+  assert.ok(section.includes(`Between Q1 and Q4, ${trend.ends.closed.length} gaps closed and ${trend.ends.opened.length} opened. The number of gaps in each run goes ${trend.runs.map((run) => run.gaps).join(", ")}.`));
+  assert.ok(section.includes(`Three to ${["", "", "", "", "", "", "", "", "", "", "", "", "twelve"][Score.MAX_RUNS]} lines.`));
+  assert.equal(Score.MIN_RUNS, 3);
+  assert.ok(readme.includes("paste three to twelve saved links, oldest first"));
+});
+
+test("the README's one combined set of answers matches a real run of the three made-up people", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  const section = readme.slice(readme.indexOf("### One combined set of answers"), readme.indexOf("## How it scores"));
+  const team = Score.combine(AREAS, QUESTIONS, Share.decodeLines(TEAM_TEXT, QUESTIONS.length, Score.MIN_PEOPLE, Score.MAX_PEOPLE).runs);
+  const lowest = Score.score(AREAS, QUESTIONS, Score.combineAnswers(team, "lowest"));
+  const common = Score.score(AREAS, QUESTIONS, Score.combineAnswers(team, "common"));
+  assert.ok(
+    section.includes(
+      `the lowest answer given comes to ${lowest.overall.percent}%, ${lowest.overall.level.name}, with ${lowest.gaps.length} gaps, and the most common answer comes to ${common.overall.percent}%, ${common.overall.level.name}, with ${common.gaps.length} gaps`
+    )
+  );
+  const areas = lowest.areas.map((area) => area.percent + "%");
+  assert.ok(section.includes(`By the lowest answer the six areas score ${areas.slice(0, 5).join(", ")} and ${areas[5]}.`));
+  assert.ok(section.includes(`The link to the set, with its three names, is ${Share.encodeTeam("lowest", team.people).text.length} characters.`));
+  assert.ok(section.includes(`The link can be up to ${Share.MAX_TEAM_LENGTH} characters after the address.`));
+  assert.ok(section.includes("**" + Report.COMBINE_RULES.lowest.name + "**"));
+  assert.ok(section.includes("**" + Report.COMBINE_RULES.common.name + ".**"));
+  // The rules in the README say what the code's own words say.
+  const plain = section.replace(/"(Not sure|Does not apply)"/g, "$1");
+  assert.ok(plain.includes("Each question takes the lowest answer anyone gave. Not sure counts as 0 points, and a level statement is used ahead of Not sure when both score 0. Does not apply is used only when everyone who answered gave it."));
+  assert.ok(plain.includes("Each question takes the answer most people gave. A tie goes to the lower answer, with a level statement ahead of Not sure when both score 0, and Does not apply loses any tie."));
+  assert.ok(Report.COMBINE_RULES.lowest.text.startsWith("Each question takes the lowest answer anyone gave. Not sure counts as 0 points, and a level statement is used ahead of Not sure when both score 0. Does not apply is used only when everyone who answered gave it."));
+  assert.ok(Report.COMBINE_RULES.common.text.startsWith("Each question takes the answer most people gave. A tie goes to the lower answer, with a level statement ahead of Not sure when both score 0, and Does not apply loses any tie."));
+});
+
 test("SECURITY.md gives the limits of the combined paste as the code has them", () => {
   const Share = require("../share.js");
   const security = read("SECURITY.md");
   assert.ok(security.includes(`Text longer than ${Share.MAX_LINES_TEXT} characters is refused unread.`));
   assert.ok(security.includes(`There must be ${Score.MIN_PEOPLE} to ${Score.MAX_PEOPLE} lines that are not blank.`));
   assert.ok(security.includes(`one over ${Share.MAX_LABEL} characters`));
-  assert.ok(security.includes("The three downloads always have the same three fixed file names."));
+  assert.ok(security.includes("The four downloads always have the same four fixed file names."));
+  // The limits of the newer links and of the history paste, as the code has them.
+  assert.ok(security.includes(`the whole link stays within ${Share.MAX_LENGTH} characters`));
+  assert.ok(security.includes(`must unpack to 1 to ${Share.MAX_OWNER} characters`));
+  assert.ok(security.includes(`It must be no longer than ${Share.MAX_TEAM_LENGTH} characters`));
+  assert.ok(security.includes(`with a limit of ${Score.MIN_RUNS} to ${Score.MAX_RUNS} lines`));
+  assert.ok(security.includes(`hold ${Score.MIN_PEOPLE} to ${Score.MAX_PEOPLE} people`));
   assert.ok(security.includes("`` \\| ` * _ [ ] ~ # ``"));
   assert.ok(security.includes("an empty comment is put after `@`"));
 });
