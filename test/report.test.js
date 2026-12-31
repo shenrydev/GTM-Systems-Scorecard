@@ -334,3 +334,11 @@ test("the module has no DOM and no network in it", () => {
   const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "report.js"), "utf8");
   assert.doesNotMatch(source, /document|window|navigator|location|fetch|XMLHttpRequest/);
 });
+
+test("an @ before a letter or a digit of any script, not only an unaccented one, cannot become a mention in the Markdown", () => {
+  assert.equal(Report.escapeMarkdown("ask @\u00e9mile about it"), "ask @<!-- -->\u00e9mile about it");
+  assert.equal(Report.escapeMarkdown("@\u03a9mega and odette@\u00e9cole.example"), "@<!-- -->\u03a9mega and odette@<!-- -->\u00e9cole.example");
+  assert.equal(Report.escapeMarkdown("cc @\u043e\u043b\u044c\u0433\u0430 and @\u0663abc"), "cc @<!-- -->\u043e\u043b\u044c\u0433\u0430 and @<!-- -->\u0663abc");
+  // An @ before a space or a mark is still left as it is.
+  assert.equal(Report.escapeMarkdown("5 @ 10, @"), "5 @ 10, @");
+});

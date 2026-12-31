@@ -66,7 +66,7 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/[|`*_\[\]~#]/g, "\\$&")
-      .replace(/@(?=[A-Za-z0-9])/g, "@<!-- -->")
+      .replace(/@(?=[\p{L}\p{N}])/gu, "@<!-- -->")
       .replace(/\b(https?|ftp|mailto):/gi, "$1\\:")
       .replace(/\bwww\./gi, function (match) {
         return match.slice(0, 3) + "\\.";
