@@ -399,7 +399,9 @@ test("the page says in plain words that it is a self-assessment and not a benchm
 
 test("the page and the docs carry no prices and no sales pitch beyond the one footer line", () => {
   for (const name of ["index.html", "README.md", "SECURITY.md", "CONTRIBUTING.md"]) {
-    assert.doesNotMatch(read(name), /hire me|book a call|pricing|\$\d|per month|discount|limited time/i, name);
+    // The table of other tools names the Discount Impact Calculator. That one row, word for word, is set aside, and the word stays refused everywhere else.
+    const toolRow = "| [Discount Impact Calculator](https://seankhenry.com/tools/discount-impact-calculator) | What a discount does to margin per deal and how many more deals it takes to make the same total margin, with the working shown line by line. Runs in the browser. | [Source](https://github.com/shenrydev/discount-impact-calculator) |";
+    assert.doesNotMatch(name === "README.md" ? read(name).replace(toolRow, "") : read(name), /hire me|book a call|pricing|\$\d|per month|discount|limited time/i, name);
   }
   assert.equal(html.match(/Talk to Sean Henry/g).length, 1);
 });
@@ -2277,7 +2279,7 @@ test("the combined link is only built when its button is pressed, by one functio
 // docs cannot drift from what the page does.
 const readme = read("README.md");
 
-test("the README lists the other seventeen tools, gives no count of the series, and links only known places", () => {
+test("the README lists the other nineteen tools, gives no count of the series, and links only known places", () => {
   assert.match(readme, /This is one of a series of open source tools\./);
   const start = readme.indexOf("## More free GTM tools");
   const table = readme.slice(start, readme.indexOf("## Contributing"));
@@ -2304,9 +2306,11 @@ test("the README lists the other seventeen tools, gives no count of the series, 
       ["https://seankhenry.com/tools/sales-capacity-planner", "sales-capacity-planner"],
       ["https://seankhenry.com/tools/cac-payback-ltv-calculator", "cac-payback-ltv-calculator"],
       ["https://seankhenry.com/tools/sales-commission-calculator", "sales-commission-calculator"],
+      ["https://seankhenry.com/tools/discount-impact-calculator", "discount-impact-calculator"],
+      ["https://seankhenry.com/tools/outbound-math-calculator", "outbound-math-calculator"],
     ]
   );
-  assert.equal(rows.length, 17);
+  assert.equal(rows.length, 19);
   // Every tool a gap can link to is in the table, and the scorecard itself is not.
   const sites = rows.map((row) => row.match(/\]\((https:\/\/seankhenry\.com\/tools\/[a-z-]+)\)/)[1]);
   Object.keys(TOOLS).forEach((id) => assert.ok(sites.includes(TOOLS[id].url), id));
