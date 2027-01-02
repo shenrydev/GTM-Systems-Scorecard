@@ -2614,9 +2614,95 @@ test("the documents say which hidden characters a name may not hold and that a c
     assert.equal(Share.decodeTeam("t=l;" + ZEROS + ":A" + encodeURIComponent(char) + "b;" + ZEROS, 30, 2, 12), null, code.toString(16));
   });
   // The neighbours of those ranges are ordinary characters and are kept.
-  [0xac, 0xae, 0x200a, 0x2010, 0x2065, 0x206a].forEach((code) => assert.equal(Share.cleanName("A" + String.fromCharCode(code) + "b", 40).length, 3, code.toString(16)));
+  [0xac, 0xae, 0x200a, 0x2010, 0x2065, 0x2070].forEach((code) => assert.equal(Share.cleanName("A" + String.fromCharCode(code) + "b", 40).length, 3, code.toString(16)));
   assert.match(security, /no control character, no line break, no character that takes no room or changes the direction of text, and no stray spaces/);
   assert.match(security, /comes back exactly as the link held it/);
   assert.match(readme, /Characters you cannot see are not kept in names\./);
   assert.match(readme, /with every name exactly as the link holds it, a name that ends in `:`, `,` or `=` included/);
+});
+
+// More characters that take no room: the Hangul fillers, the Mongolian vowel
+// separator, the combining grapheme joiner, the deprecated format characters,
+// the blank braille pattern, the variation selectors and the tag characters.
+const range = (from, to) => Array.from({ length: to - from + 1 }, (unused, index) => from + index);
+const FILLERS = [0x3164, 0x115f, 0x1160, 0xffa0, 0x180e, 0x034f, 0x2800].concat(range(0x206a, 0x206f), range(0xfe00, 0xfe0f), range(0xe0000, 0xe007f));
+const pointOf = (code) => "U+" + code.toString(16).toUpperCase().padStart(4, "0");
+
+test("a name made of fillers, variation selectors or tag characters cannot look blank: a link holding one is refused whole and a typed name loses them", () => {
+  const Share = require("../share.js");
+  const Report = require("../report.js");
+  assert.equal(FILLERS.length, 7 + 6 + 16 + 128);
+  FILLERS.forEach((code) => {
+    const char = String.fromCodePoint(code);
+    // A name that is nothing else is no name at all.
+    assert.equal(Share.cleanName(char, 40), "", pointOf(code));
+    assert.equal(Report.cleanOwner(char + char), "", pointOf(code));
+    assert.equal(Report.cleanCompany(char), "", pointOf(code));
+    // Typed among letters they go, with no space left behind.
+    const typed = char + "An" + char + "a  Lee" + char;
+    assert.equal(Share.cleanName(typed, 40), "Ana Lee", pointOf(code));
+    assert.equal(Report.cleanOwner(typed), "Ana Lee", pointOf(code));
+    assert.equal(Report.cleanCompany(typed), "Ana Lee", pointOf(code));
+    assert.equal(Report.escapeMarkdown(typed), "Ana  Lee", pointOf(code));
+    const owners = QUESTIONS.map(() => "");
+    owners[0] = typed;
+    assert.ok(Share.encodeWithNotes(QUESTIONS.map(() => 0), { efforts: [], owners }).text.endsWith("&n=Ana%20Lee"), pointOf(code));
+    // Read from a link or a pasted line, they refuse it whole.
+    [char, char + "Ana", "A" + char + "na", "Ana" + char].forEach((name) => {
+      const link = "#a=" + ZEROS + "&o=" + ZEROS + "&n=" + encodeURIComponent(name);
+      assert.equal(Share.decode(link, 30), null, pointOf(code));
+      assert.equal(Share.decodeNotes(link, 30), null, pointOf(code));
+      assert.equal(Share.decodePasted(link, 30), null, pointOf(code));
+      assert.equal(Share.decodeTeam("#t=l;" + ZEROS + ":" + encodeURIComponent(name) + ";" + ZEROS + ":Ben", 30, 2, 12), null, pointOf(code));
+    });
+    assert.deepEqual(Share.decodeLines("A" + char + "na a=" + ZEROS + "\nBen a=" + ZEROS, 30, 2, 12), { error: "label", line: 1 }, pointOf(code));
+  });
+  // The neighbours of those characters are ordinary and are kept, and so is a character outside the first plane.
+  [0x3163, 0x3165, 0x115e, 0x1161, 0xff9f, 0xffa1, 0x034e, 0x0350, 0x2070, 0x27ff, 0x2801, 0xfdff, 0xfe10, 0xe0080, 0x1f600].forEach((code) => {
+    const name = "A" + String.fromCodePoint(code) + "b";
+    assert.equal(Share.cleanName(name, 40), name, pointOf(code));
+    assert.equal(Report.cleanOwner(name), name, pointOf(code));
+    assert.notEqual(Share.decodeTeam("#t=l;" + ZEROS + ":" + encodeURIComponent(name) + ";" + ZEROS + ":Ben", 30, 2, 12), null, pointOf(code));
+  });
+
+  // Through the page: a link whose name is one Hangul filler ticks nothing and sets no name.
+  const linked = openPage("#a=" + ZEROS + "&o=" + ZEROS + "&n=%E3%85%A4");
+  assert.deepEqual(linked.answers(), QUESTIONS.map(() => null));
+  assert.deepEqual(linked.replaced, []);
+  const team = openPage("#t=l;" + ZEROS + ":%E3%85%A4;" + ZEROS + ":Ben");
+  assert.equal(team.get("team-people-rows").children.length, 0);
+  // A company and an owner typed with them come out plain, and one typed as nothing else is left out.
+  const page = openPage();
+  page.click("load-example");
+  page.get("company").value = "\u3164Acme\u2800 Co\udb40\udc41\ufe0f";
+  setNote(page, "crm-duplicates", "s", "\u115fAn\u034fa\u206a Lee\uffa0\u180e\u1160");
+  page.click("copy-summary");
+  page.click("copy-link");
+  page.click("save-csv");
+  assert.equal(page.copied[0].split("\n")[0], "## GTM Systems Scorecard: Acme Co");
+  assert.match(page.copied[1], /&n=Ana%20Lee$/);
+  assert.equal(page.downloads[0].text.split("\r\n").filter((line) => line.endsWith(",Small,Ana Lee")).length, 1);
+  const blank = openPage();
+  blank.click("load-example");
+  blank.get("company").value = "\u3164\u3164";
+  blank.click("copy-summary");
+  assert.equal(blank.copied[0].split("\n")[0], "## GTM Systems Scorecard");
+  pasteAndCombine(blank, "\u3164 a=" + ZEROS + "\nBen a=" + ZEROS);
+  assert.equal(blank.get("team-status").textContent, "Line 1 has a name that is over 40 characters or is not plain text, so none were read. Nothing changed.");
+});
+
+test("share.js and report.js hold the same list of hidden characters, and the documents name every one", () => {
+  const list = (name, label) => new RegExp("var " + label + " = /\\[(.*)\\]\\+?/(g?u)").exec(read(name));
+  const shareHidden = list("share.js", "HIDDEN");
+  const reportHidden = list("report.js", "HIDDEN");
+  const control = list("share.js", "CONTROL");
+  assert.ok(shareHidden && reportHidden && control);
+  assert.equal(shareHidden[1], reportHidden[1]);
+  assert.equal(shareHidden[2], "gu");
+  assert.equal(reportHidden[2], "gu");
+  assert.equal(control[2], "u");
+  assert.ok(control[1].endsWith(shareHidden[1]));
+  const security = read("SECURITY.md");
+  ["U+034F", "U+115F", "U+1160", "U+180E", "U+206A to U+206F", "U+2800", "U+3164", "U+FE00 to U+FE0F", "U+FFA0", "U+E0000 to U+E007F"].forEach((name) => assert.ok(security.includes(name), name));
+  assert.match(readme, /A soft hyphen, a zero width space or joiner, a filler that shows as a blank, a variation selector, a tag character and the marks that change the direction text is shown in are removed from a company name and an owner before they are shown or written\./);
 });

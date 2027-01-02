@@ -35,11 +35,12 @@
   // Characters a name may not hold when it is read from a link or a pasted
   // line: control characters and line breaks, and the characters that take
   // no room or change the direction text is shown in, such as a soft hyphen,
-  // a zero width space or a right-to-left override. A name with one of
-  // those can read as another name.
-  var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+  // a zero width space, a Hangul filler, a variation selector, a tag
+  // character or a right-to-left override. A name with one of those can
+  // read as another name, or as no name at all.
+  var CONTROL = /[\u0000-\u001f\u007f\u0085\u2028\u2029\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e007f}]/u;
   // The second kind alone. A typed name loses them without a space left behind.
-  var HIDDEN = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+/g;
+  var HIDDEN = /[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e007f}]+/gu;
   var DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
   function encode(answers) {

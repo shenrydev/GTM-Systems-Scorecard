@@ -300,7 +300,7 @@ Details and how to check it yourself are in [SECURITY.md](SECURITY.md).
 - The first steps are starting points. They do not replace knowing your own systems.
 - The 90 day plan puts three gaps in each 30 days by rank alone. An effort is your own estimate in three sizes, and it only changes the order inside a block, never which block a gap is in. An owner is a name you typed. The page does not know who is free.
 - A shared link carries the answers, the efforts and, when they fit in 200 characters, the owners. It never carries the company name. Anyone who has the link can read what is in it.
-- Characters you cannot see are not kept in names. A soft hyphen, a zero width space or joiner, and the marks that change the direction text is shown in are removed from a company name and an owner before they are shown or written. A link or a pasted line whose name holds one is refused whole. So an emoji joined from several is shown as its parts. [SECURITY.md](SECURITY.md) lists the characters.
+- Characters you cannot see are not kept in names. A soft hyphen, a zero width space or joiner, a filler that shows as a blank, a variation selector, a tag character and the marks that change the direction text is shown in are removed from a company name and an owner before they are shown or written. A link or a pasted line whose name holds one is refused whole. So an emoji joined from several is shown as its parts, and one that needs a variation selector is shown in its plain form. [SECURITY.md](SECURITY.md) lists the characters.
 - The printed report shows the top three gaps in full. From the fourth gap on it prints the question and the first step only.
 - A comparison is between two sets of self-reported answers. If a different person answered last time, some of the change is the person, not the systems.
 - An earlier link only compares if it has the same 30 questions in the same order. A fork that added, removed or reordered questions cannot read links from before the change.
@@ -326,7 +326,7 @@ Needs Node 20 or newer. No install step.
 node --test
 ```
 
-There are 662 tests. They run on Linux and Windows on every push.
+There are 664 tests. They run on Linux and Windows on every push.
 
 ## Files
 

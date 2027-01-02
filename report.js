@@ -28,10 +28,12 @@
   }
 
   // Characters that take no room or change the direction text is shown in:
-  // a soft hyphen, zero width spaces and joiners, direction marks, embeddings,
+  // a soft hyphen, zero width spaces and joiners, fillers that show as a
+  // blank, variation selectors, tag characters, direction marks, embeddings,
   // overrides and isolates. They are removed from every typed value, so a
-  // name cannot read as another name. The same list as in share.js.
-  var HIDDEN = /[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]+/g;
+  // name cannot read as another name or as no name. The same list as in
+  // share.js.
+  var HIDDEN = /[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e007f}]+/gu;
 
   // The company name as typed, with hidden characters removed, line breaks
   // and control characters turned into spaces, trimmed and cut to a fixed
