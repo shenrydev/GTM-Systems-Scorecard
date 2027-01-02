@@ -33,7 +33,7 @@ The built-in example, a made-up company, compared with the earlier run from [Ret
 - **Copy summary as Markdown:** the scores, the top three, the rest of the gaps and the strong points, for a doc, a ticket or a chat.
 - **Download results as CSV:** one row for each question, with the area score, the answer, the points, the gap rank, what good looks like, the first step and why a gap ranks where it does. With an earlier run pasted in, each row also has the earlier answer and whether it moved. With an effort or an owner set, each row ends with both.
 - **Download a 90 day plan as Markdown:** gaps 1 to 3 in days 1 to 30, gaps 4 to 6 in days 31 to 60, gaps 7 to 9 in days 61 to 90, and the rest listed after day 90. Each block is in rank order, or with its small efforts first if you pick that.
-- **Print:** a report of the results without the questions. On A4 paper the example prints on two pages, or four with the earlier run beside it. A combined set of three people adds three more, and a history of four runs adds one.
+- **Print:** a report of the results without the questions. On A4 and on US Letter paper the example prints on two pages. With the earlier run beside it that is four, with a combined set of three people five, and with a history of four runs three. The additions do not simply add up: the earlier run and the three people together print on six pages, the three people and the history on six, and all three on seven. The earlier run and the history together print on four pages on A4 and five on US Letter.
 - **Copy link to these answers:** a link that opens the page with the same answers ticked, and the efforts and owners you set when they fit. Save it, and it is also what you paste in next time to compare.
 - **Load an example and Clear answers:** try it with a made-up company's answers, then start again.
 - **Company name:** an optional field. The name appears in the summary, the plan, the CSV and the printed report, and nowhere else.
@@ -326,7 +326,7 @@ Needs Node 20 or newer. No install step.
 node --test
 ```
 
-There are 664 tests. They run on Linux and Windows on every push.
+There are 665 tests. They run on Linux and Windows on every push.
 
 ## Files
 

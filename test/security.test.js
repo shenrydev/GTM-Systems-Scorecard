@@ -2706,3 +2706,18 @@ test("share.js and report.js hold the same list of hidden characters, and the do
   ["U+034F", "U+115F", "U+1160", "U+180E", "U+206A to U+206F", "U+2800", "U+3164", "U+FE00 to U+FE0F", "U+FFA0", "U+E0000 to U+E007F"].forEach((name) => assert.ok(security.includes(name), name));
   assert.match(readme, /A soft hyphen, a zero width space or joiner, a filler that shows as a blank, a variation selector, a tag character and the marks that change the direction text is shown in are removed from a company name and an owner before they are shown or written\./);
 });
+
+test("the print layout is tight enough for the page counts the README states, on A4 and on US Letter", () => {
+  const css = read("style.css");
+  const print = css.slice(css.indexOf("@media print"));
+  // Measured in a browser: at 1.3 the plain example runs three lines on to a third page on US Letter.
+  assert.match(print, /body \{\s*font-size: 9pt;\s*line-height: 1\.25;\s*\}/);
+  assert.match(print, /@page \{\s*margin: 10mm;\s*\}/);
+  // No text on paper is set smaller than the footer's 8pt.
+  for (const size of print.match(/font-size: [\d.]+pt/g)) assert.ok(parseFloat(size.slice(11)) >= 8, size);
+  assert.match(
+    readme,
+    /On A4 and on US Letter paper the example prints on two pages\. With the earlier run beside it that is four, with a combined set of three people five, and with a history of four runs three\. The additions do not simply add up: the earlier run and the three people together print on six pages, the three people and the history on six, and all three on seven\. The earlier run and the history together print on four pages on A4 and five on US Letter\./
+  );
+  assert.doesNotMatch(readme, /adds three more|adds one\./);
+});
